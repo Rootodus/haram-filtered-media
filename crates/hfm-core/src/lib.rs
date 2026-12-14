@@ -1,4 +1,4 @@
-#![allow(unused)] // this is temporary
+//#![allow(unused)] // this is temporary
 
 pub mod audio;
 pub mod coordination;
