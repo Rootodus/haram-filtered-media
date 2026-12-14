@@ -51,21 +51,11 @@ impl SeekDelta {
     }
 }
 
-/// Possible states of the pipeline.
-#[derive(Debug)]
-pub enum PipelineState {
-    Idle,
-    Playing,
-    Seeking { epoch: u64 },
-    Stopped,
-}
-
 #[derive(Debug)]
 pub struct StopSignal;
 
 /// The pipeline controller. Owns the state, source, buffer, and ML queue.
 pub struct PipelineController {
-    pipeline_state: PipelineState,
     source: Option<Box<dyn FrameSource>>,
     model: Option<Arc<PeopleSegFilter>>,
     buffer: Arc<MediaBuffer>,
@@ -97,7 +87,6 @@ impl PipelineController {
         let (cmd_tx, cmd_rx) = bounded(32);
 
         PipelineController {
-            pipeline_state: PipelineState::Idle,
             source: Some(source),
             model: Some(Arc::new(model)),
             buffer: buffer.clone(),
@@ -159,8 +148,6 @@ impl PipelineController {
         let ml_rx = self.ml_rx.take().expect("Controller already started");
         let cmd_rx = self.cmd_rx.clone();
         let running = self.running.clone();
-
-        self.pipeline_state = PipelineState::Stopped;
 
         // Spawn ML thread
         let ml_slot_pool = slot_pool.clone();
@@ -225,10 +212,10 @@ impl PipelineController {
                         continue;
                     }
                     slot_pool.with_payload_mut(packed, |payload| {
-                        if filter_enabled
-                            && let Err(e) = model.filter_frame(payload, WIDTH, HEIGHT) {
-                                eprintln!("[ML] filter_frame failed: {e}");
-                            }
+                        if filter_enabled && let Err(e) = model.filter_frame(payload, WIDTH, HEIGHT)
+                        {
+                            eprintln!("[ML] filter_frame failed: {e}");
+                        }
                     });
                     let pts_ns = slot_pool.get_pts_ns(packed);
                     let pts = Pts(pts_ns);
