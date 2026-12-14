@@ -8,9 +8,7 @@ use hfm_core::coordination::{AudioClock, BufferingFlag, PlaybackState, SeekGener
 use hfm_core::media_messages::{ProcessedAudioChunk, RawAudioChunk, RawVideoFrame};
 use hfm_core::ml::{DemucsConfig, PeopleSegFilter, spawn_demucs_worker};
 use hfm_core::ml::{ExecutionProvider, SessionConfig};
-use hfm_core::pipeline::{
-    FrameSource, PipelineCommand, PipelineController, PullOutcome, SeekDelta,
-};
+use hfm_core::pipeline::{FrameSource, PipelineController, PullOutcome, SeekDelta};
 use parking_lot::Mutex;
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -541,16 +539,14 @@ impl PipelineManager {
 
     /// Send a seek command to the pipeline.
     pub fn seek(&mut self, delta: SeekDelta) -> Result<(), String> {
+        if let Some(pipeline) = self.pipeline.as_ref() {
+            pipeline.flush_for_seek();
+        }
         if let Some(source) = self.gst_source.as_ref() {
             let mut source = source.lock();
             source
                 .seek(delta.to_i64())
                 .map_err(|e| format!("GStreamer seek failed: {}", e))?;
-        }
-        if let Some(pipeline) = self.pipeline.as_ref() {
-            pipeline
-                .send_command(PipelineCommand::Seek(delta))
-                .map_err(|e| format!("Pipeline seek failed: {:?}", e))?;
         }
         Ok(())
     }

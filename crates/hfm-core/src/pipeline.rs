@@ -60,12 +60,8 @@ pub enum PipelineState {
     Stopped,
 }
 
-/// Commands sent to the pipeline controller.
 #[derive(Debug)]
-pub enum PipelineCommand {
-    Seek(SeekDelta),
-    Stop,
-}
+pub struct StopSignal;
 
 /// The pipeline controller. Owns the state, source, buffer, and ML queue.
 pub struct PipelineController {
@@ -76,8 +72,8 @@ pub struct PipelineController {
     slot_pool: Option<Arc<SlotPool<VIDEO_SLOT_SIZE>>>,
     ml_tx: Option<Sender<PackedIndex>>,
     ml_rx: Option<Receiver<PackedIndex>>,
-    cmd_rx: Receiver<PipelineCommand>,
-    cmd_tx: Sender<PipelineCommand>,
+    cmd_rx: Receiver<StopSignal>,
+    cmd_tx: Sender<StopSignal>,
     _ml_handle: Option<thread::JoinHandle<()>>,
     _controller_handle: Option<thread::JoinHandle<()>>,
     running: Arc<AtomicBool>,
@@ -121,8 +117,8 @@ impl PipelineController {
 
     pub fn send_command(
         &self,
-        cmd: PipelineCommand,
-    ) -> Result<(), crossbeam_channel::SendError<PipelineCommand>> {
+        cmd: StopSignal,
+    ) -> Result<(), crossbeam_channel::SendError<StopSignal>> {
         self.cmd_tx.send(cmd)
     }
 
@@ -134,6 +130,19 @@ impl PipelineController {
         }
 
         Some(frame)
+    }
+
+    /// Bump the seek generation and flush queued pre-seek frames synchronously.
+    /// Must be called BEFORE seeking the underlying media source.
+    pub fn flush_for_seek(&self) -> u64 {
+        let new_gen = self.generation.increment();
+        let discarded = self.buffer.flush_to(new_gen);
+        if let Some(pool) = self.slot_pool.as_ref() {
+            for frame in discarded {
+                pool.discard_slot(frame.slot);
+            }
+        }
+        new_gen
     }
 
     /// Return the PTS of the next processed video frame without removing it.
@@ -210,6 +219,11 @@ impl PipelineController {
         while running.load(Ordering::Acquire) {
             match ml_rx.recv() {
                 Ok(packed) => {
+                    let seek_gen = slot_pool.get_seek_gen(packed);
+                    if seek_gen != buffer.current_seek_epoch() {
+                        slot_pool.discard_slot(packed);
+                        continue;
+                    }
                     let _ = slot_pool.with_payload_mut(packed, |payload| {
                         if filter_enabled {
                             if let Err(e) = model.filter_frame(payload, WIDTH, HEIGHT) {
@@ -220,7 +234,6 @@ impl PipelineController {
                     let pts_ns = slot_pool.get_pts_ns(packed);
                     let pts = Pts(pts_ns);
                     let data = slot_pool.with_payload_mut(packed, |p| p.to_vec());
-                    let seek_gen = slot_pool.get_seek_gen(packed);
                     let frame = VideoFrame {
                         pts,
                         slot: packed,
@@ -298,48 +311,27 @@ impl PipelineController {
         playback_state: Arc<AtomicU8>,
         slot_pool: Arc<SlotPool<VIDEO_SLOT_SIZE>>,
         ml_tx: Sender<PackedIndex>,
-        cmd_rx: Receiver<PipelineCommand>,
+        cmd_rx: Receiver<StopSignal>,
         running: Arc<AtomicBool>,
     ) {
         println!("[CONTROLLER] Run loop started");
 
         while running.load(Ordering::Acquire) {
+            if cmd_rx.try_recv().is_ok() {
+                break;
+            }
             let state_val = playback_state.load(Ordering::Acquire);
             if state_val != PlaybackState::Playing as u8 {
                 thread::sleep(Duration::from_millis(10));
                 continue;
             }
-            match cmd_rx.try_recv() {
-                Ok(cmd) => match cmd {
-                    PipelineCommand::Seek(delta) => {
-                        // Increment the seek generation inside the controller
-                        let new_gen = generation.increment();
-                        let discarded = buffer.flush_to(new_gen);
-
-                        // Release slots for frames that were sitting in the buffer.
-                        for frame in discarded {
-                            slot_pool.discard_slot(frame.slot);
-                        }
-
-                        if let Err(e) = source.seek(delta.to_i64()) {
-                            eprintln!("[CONTROLLER] Seek failed: {}", e);
-                        }
-                    }
-                    PipelineCommand::Stop => break,
-                },
-                Err(TryRecvError::Empty) => {
-                    match source.try_pull_frame(Duration::from_millis(15)) {
-                        PullOutcome::Frame(rgba, pts_ns) => {
-                            let epoch = buffer.current_seek_epoch();
-                            Self::enqueue_frame(rgba, pts_ns, epoch, &slot_pool, &ml_tx, &running);
-                        }
-                        PullOutcome::Eos => break,
-                        PullOutcome::Empty => {
-                            // No frame yet. Loop again and check for commands.
-                        }
-                    }
+            match source.try_pull_frame(Duration::from_millis(15)) {
+                PullOutcome::Frame(rgba, pts_ns) => {
+                    let epoch = buffer.current_seek_epoch();
+                    Self::enqueue_frame(rgba, pts_ns, epoch, &slot_pool, &ml_tx, &running);
                 }
-                Err(TryRecvError::Disconnected) => break,
+                PullOutcome::Eos => break,
+                PullOutcome::Empty => {}
             }
         }
 
@@ -352,7 +344,7 @@ impl PipelineController {
         self.running.store(false, Ordering::Release);
 
         // 2. Wake controller thread if waiting on commands
-        let _ = self.cmd_tx.send(PipelineCommand::Stop);
+        let _ = self.cmd_tx.send(StopSignal);
 
         // 3. Join upstream controller thread FIRST.
         // Terminating this thread drops its internal `ml_tx` sender.
