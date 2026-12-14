@@ -331,20 +331,6 @@ impl VideoFilter for PeopleSegFilter {
         let post_dur = post_start.elapsed();
         let total_dur = frame_start.elapsed();
 
-        // --- Profile output ---
-        static FRAME_COUNT: AtomicUsize = AtomicUsize::new(0);
-        let count = FRAME_COUNT.fetch_add(1, Ordering::Relaxed);
-        if count % 1 == 0 {
-            println!(
-                "[PROFILE] Frame {}: Pre={:.2}ms, Inf={:.2}ms, Post={:.2}ms, Total={:.2}ms",
-                count,
-                pre_dur.as_secs_f64() * 1000.0,
-                inf_dur.as_secs_f64() * 1000.0,
-                post_dur.as_secs_f64() * 1000.0,
-                total_dur.as_secs_f64() * 1000.0,
-            );
-        }
-
         Ok(())
     }
 }
