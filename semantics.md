@@ -1,29 +1,14 @@
 # Playback Semantics
 
-Open questions. Delete when answered. If the answer needs enforcing,
-write a test — the test is the record.
+Behavioral contract for `hfm-player` and `hfm-core`. Changes to playback must follow these rules.
 
-## Open
-
-1. **Underrun policy.** ML slow → audio silences (buffer fills zeros),
-   video freezes (AudioClock stops advancing, pop gated on !buffering).
-   Inconsistent. Which is intended? What if buffer never refills?
-
-2. **Playback state.** Four enums/tables describe the lifecycle:
-   reader::PipelineState, core::PipelineState (dead), coordination::
-   PlaybackState, GUI AtomicU8. Which owns it? Does Seeking live inside
-   the enum or alongside it? Is Buffering a state or a flag?
-
-3. **Seek counters.** SeekGeneration (coordination.rs) vs
-   MediaBuffer.flush_gen (buffer.rs). Which is authoritative? GStreamer::seek
-   fires before the generation bump in another thread — race?
-
-4. **Seek paths.** Keyboard seek resets audio_clock + sets clear flag;
-   button seek only resets sync_state. Same or different?
-
-5. **Reader cmd_rx.** bounded(16), cloned into nothing, no try_recv.
-   17th send blocks the UI thread. Delete or wire?
-
-## Answered
-
-(nothing yet)
+1. **Single State Authority:** `PlaybackState` (`Stopped`, `Buffering`, `Playing`, `Paused`) is the sole playback status. No duplicate state enums.
+2. **Underrun (Slow ML):** Never drop frames or samples. If either buffer empties during `Playing`, enter `Buffering` (freeze video, mute audio) until refilled.
+3. **Pause:** Freeze video, mute audio, and stop pulling from the source while keeping already-buffered frames intact for instant resume.
+4. **Seek (Playing or Buffering):** Debounce (`200ms`), hold last frame, mute audio (`Buffering`), bump `SeekGeneration`, reset `AudioClock` and `SyncState`, flush buffers, ignore stale in-flight ML (`gen != current`), then seek the source (clamped to `0..duration`).
+5. **Seek While Paused:** Execute the same flush and generation bump, decode and display one preview frame at the target position, and remain `Paused` with audio muted.
+6. **Master Clock:** `AudioClock` (driven by played audio frames) is authoritative when `has_audio == true`; monotonic wall-clock (`Instant`) is used when `has_audio == false`.
+7. **A/V Sync:** Never drop late video frames. Hold early frames (`pts > clock + 50ms`) until `AudioClock` catches up; present late frames immediately.
+8. **Startup & Error Recovery:** Enter `Buffering` on confirm, auto-play once pre-filled. On startup failure, clean up all partial threads/state and return to Setup.
+9. **EOS & Track Mismatch:** If audio ends first, stop triggering audio underruns so remaining video finishes. At EOS, hold the last frame as `Paused` and keep worker threads alive for backward seeks.
+10. **Shutdown:** Transition to `Stopped` and drop upstream channel senders first so workers exit cleanly without blocking.
