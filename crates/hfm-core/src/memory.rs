@@ -5,10 +5,6 @@ pub type PackedIndex = usize;
 
 const STATE_FREE: u8 = 0;
 const STATE_INGESTED: u8 = 1;
-const STATE_ML_ACQUIRED: u8 = 2;
-const STATE_ML_COMMITTED: u8 = 3;
-const STATE_GPU_UPLOADED: u8 = 4; // video only
-const STATE_CONSUMED: u8 = 5; // audio only
 
 #[repr(C)]
 pub struct Slot<const SIZE: usize> {
@@ -75,51 +71,6 @@ impl<const SIZE: usize> SlotPool<SIZE> {
         Some(Self::pack_index(idx, slot.generation))
     }
 
-    /// Transition the slot to a new state, validating the expected current state.
-    /// Returns `Ok(())` or an error string on mismatch.
-    pub fn transition_state(
-        &self,
-        packed: PackedIndex,
-        expected_current: u8,
-        new_state: u8,
-    ) -> Result<(), String> {
-        let (idx, generation) = Self::unpack_index(packed);
-        let mut state = self.state.lock();
-        let slot = &mut state.slots[idx];
-        if slot.generation != generation {
-            return Err("Generation mismatch".to_string());
-        }
-        if slot.state != expected_current {
-            return Err(format!(
-                "State mismatch: expected {}, got {}",
-                expected_current, slot.state
-            ));
-        }
-        slot.state = new_state;
-        Ok(())
-    }
-
-    /// Release an audio slot (must be in CONSUMED state). Resets to FREE and pushes to free.
-    pub fn release_audio(&self, packed: PackedIndex) {
-        self.release(packed, STATE_CONSUMED);
-    }
-
-    /// Release a video slot (must be in GPU_UPLOADED state). Resets to FREE.
-    pub fn release_video(&self, packed: PackedIndex) {
-        self.release(packed, STATE_GPU_UPLOADED);
-    }
-
-    fn release(&self, packed: PackedIndex, expected_state: u8) {
-        let (idx, generation) = Self::unpack_index(packed);
-        let mut state = self.state.lock();
-        let slot = &mut state.slots[idx];
-        debug_assert_eq!(slot.generation, generation);
-        debug_assert_eq!(slot.state, expected_state);
-        slot.generation = slot.generation.wrapping_add(1);
-        slot.state = STATE_FREE;
-        state.free.push_back(idx);
-    }
-
     /// Execute a closure with a mutable reference to the payload.
     /// The slot must be claimed (state != FREE) and generation must match.
     pub fn with_payload_mut<F, R>(&self, packed: PackedIndex, f: F) -> R
@@ -132,18 +83,6 @@ impl<const SIZE: usize> SlotPool<SIZE> {
         debug_assert_eq!(slot.generation, generation);
         debug_assert_ne!(slot.state, STATE_FREE);
         f(&mut slot.payload)
-    }
-
-    pub fn state(&self, packed: PackedIndex) -> u8 {
-        let (idx, _) = Self::unpack_index(packed);
-        let state = self.state.lock();
-        state.slots[idx].state
-    }
-
-    pub fn generation(&self, packed: PackedIndex) -> u32 {
-        let (idx, _) = Self::unpack_index(packed);
-        let state = self.state.lock();
-        state.slots[idx].generation
     }
 
     pub fn set_pts_ns(&self, packed: PackedIndex, pts_ns: u64) {
@@ -220,13 +159,8 @@ mod tests {
             assert_eq!(payload[0], 42);
         });
 
-        // Simulate consumption and release.
-        {
-            let mut state = pool.state.lock();
-            let slot = &mut state.slots[idx];
-            slot.state = STATE_CONSUMED;
-        }
-        pool.release_audio(packed);
+        // Release slot 0.
+        pool.discard_slot(packed);
 
         // Because the free list is FIFO, the next claim gets slot 1 (not slot 0).
         let packed2 = pool.try_claim().unwrap();
@@ -234,23 +168,12 @@ mod tests {
         assert_eq!(idx2, 1);
         assert_eq!(gen2, 0); // first use of slot 1
 
-        // Release that slot too.
-        {
-            let mut state = pool.state.lock();
-            let slot = &mut state.slots[idx2];
-            slot.state = STATE_CONSUMED;
-        }
-        pool.release_audio(packed2);
+        pool.discard_slot(packed2);
 
-        // Continue releasing slots 2 and 3 so that slot 0 becomes free again.
+        // Continue claiming and releasing slots 2 and 3 so slot 0 becomes free again.
         for _ in 0..2 {
             let p = pool.try_claim().unwrap();
-            let (i, _) = SlotPool::<SIZE>::unpack_index(p);
-            let mut state = pool.state.lock();
-            let slot = &mut state.slots[i];
-            slot.state = STATE_CONSUMED;
-            drop(state); // release lock before calling release
-            pool.release_audio(p);
+            pool.discard_slot(p);
         }
 
         // Now claim again. The free list has cycled back to slot 0,
@@ -288,14 +211,7 @@ mod tests {
                                     payload[0] = t as u8;
                                     assert_eq!(payload[0], t as u8);
                                 });
-                                // Simulate processing: set state to CONSUMED.
-                                {
-                                    let (idx, _) = SlotPool::<SIZE>::unpack_index(packed);
-                                    let mut state = pool.state.lock();
-                                    let slot = &mut state.slots[idx];
-                                    slot.state = STATE_CONSUMED;
-                                }
-                                pool.release_audio(packed);
+                                pool.discard_slot(packed);
                                 claimed += 1;
                             } else {
                                 thread::yield_now();

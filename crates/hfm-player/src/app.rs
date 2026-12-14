@@ -23,7 +23,6 @@ pub struct App {
     renderer: Option<Renderer>,
     pipeline_manager: PipelineManager,
 
-    generation: Arc<SeekGeneration>,
     audio_clock: Arc<AudioClock>,
     buffering: Arc<BufferingFlag>,
     audio_clear_requested: Arc<AtomicBool>,
@@ -69,7 +68,6 @@ impl App {
             window: None,
             renderer: None,
             pipeline_manager,
-            generation,
             audio_clock,
             buffering,
             audio_clear_requested,
@@ -302,27 +300,29 @@ impl ApplicationHandler for App {
                 };
 
                 if (!self.has_audio || !self.pipeline_manager.is_buffering())
-                    && let Some(front_pts) = self.pipeline_manager.peek_video_pts() {
-                        let adjusted_pts = self.sync_state.adjust_pts(front_pts, now);
-                        let delta = adjusted_pts - now as i64;
+                    && let Some(front_pts) = self.pipeline_manager.peek_video_pts()
+                {
+                    let adjusted_pts = self.sync_state.adjust_pts(front_pts, now);
+                    let delta = adjusted_pts - now as i64;
 
-                        // Only pop and update frame if we are in sync (or within tolerance)
-                        if (!self.audio_clock.is_initialized() || delta <= SYNC_TOLERANCE_NS)
-                            && let Some(frame) = self.pipeline_manager.pop_processed_frame() {
-                                frame_to_render = Some(frame.data);
-                                if state.lock().is_loading {
-                                    state.lock().is_loading = false;
-                                }
-                                self.last_frame = frame_to_render.clone();
-                                self.frame_count += 1;
-                                if self.fps_timer.elapsed() >= Duration::from_secs(1) {
-                                    println!("Video FPS: {}", self.frame_count);
-                                    self.frame_count = 0;
-                                    self.fps_timer = Instant::now();
-                                }
-                            }
-                        // If not in sync, we keep the last frame (no update).
+                    // Only pop and update frame if we are in sync (or within tolerance)
+                    if (!self.audio_clock.is_initialized() || delta <= SYNC_TOLERANCE_NS)
+                        && let Some(frame) = self.pipeline_manager.pop_processed_frame()
+                    {
+                        frame_to_render = Some(frame.data);
+                        if state.lock().is_loading {
+                            state.lock().is_loading = false;
+                        }
+                        self.last_frame = frame_to_render.clone();
+                        self.frame_count += 1;
+                        if self.fps_timer.elapsed() >= Duration::from_secs(1) {
+                            println!("Video FPS: {}", self.frame_count);
+                            self.frame_count = 0;
+                            self.fps_timer = Instant::now();
+                        }
                     }
+                    // If not in sync, we keep the last frame (no update).
+                }
 
                 // Always render the UI, even if no new video frame is available.
                 renderer.render(frame_to_render, state, bridge);

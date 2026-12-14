@@ -29,7 +29,6 @@ pub struct PeopleSegFilter {
     dilation_kernel_size: u32,
     dilation_iterations: u32,
     mask_low: Mutex<Vec<u8>>,
-    input_buf: Mutex<Vec<f32>>,
     src_y_map: Mutex<Option<Vec<usize>>>,
     src_x_map: Mutex<Option<Vec<usize>>>,
 }
@@ -104,7 +103,6 @@ impl PeopleSegFilter {
             dilation_kernel_size: 3,
             dilation_iterations: 0, // disabled by default – enable if needed
             mask_low: Mutex::new(Vec::with_capacity(plane_stride)),
-            input_buf: Mutex::new(vec![0.0f32; 3 * plane_stride]),
             src_y_map: Mutex::new(None),
             src_x_map: Mutex::new(None),
         })
@@ -148,14 +146,12 @@ impl PeopleSegFilter {
                     if active_ones > 0 {
                         temp[row_offset + x] = 1;
                     }
-                    if x >= half
-                        && output[row_offset + (x - half)] == 1 {
-                            active_ones -= 1;
-                        }
-                    if x + half + 1 < width
-                        && output[row_offset + (x + half + 1)] == 1 {
-                            active_ones += 1;
-                        }
+                    if x >= half && output[row_offset + (x - half)] == 1 {
+                        active_ones -= 1;
+                    }
+                    if x + half + 1 < width && output[row_offset + (x + half + 1)] == 1 {
+                        active_ones += 1;
+                    }
                 }
             }
             let mut new_output = vec![0u8; width * height];
@@ -170,14 +166,12 @@ impl PeopleSegFilter {
                     if active_ones > 0 {
                         new_output[y * width + x] = 1;
                     }
-                    if y >= half
-                        && temp[(y - half) * width + x] == 1 {
-                            active_ones -= 1;
-                        }
-                    if y + half + 1 < height
-                        && temp[(y + half + 1) * width + x] == 1 {
-                            active_ones += 1;
-                        }
+                    if y >= half && temp[(y - half) * width + x] == 1 {
+                        active_ones -= 1;
+                    }
+                    if y + half + 1 < height && temp[(y + half + 1) * width + x] == 1 {
+                        active_ones += 1;
+                    }
                 }
             }
             output = new_output;
