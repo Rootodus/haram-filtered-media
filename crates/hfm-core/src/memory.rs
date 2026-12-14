@@ -60,7 +60,7 @@ impl<const SIZE: usize> SlotPool<SIZE> {
 
     #[inline(always)]
     fn unpack_index(packed: PackedIndex) -> (usize, u32) {
-        let index = (packed >> 32);
+        let index = packed >> 32;
         let generation = (packed & 0xFFFF_FFFF) as u32;
         (index, generation)
     }
