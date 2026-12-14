@@ -16,6 +16,7 @@ fallbacks/
 *.mp4
 *.wav
 *.zip
+repomix-output.md
 temp.txt
 _temp.txt
 .compiler-diagnostics.json
