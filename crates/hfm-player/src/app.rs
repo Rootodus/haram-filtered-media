@@ -135,10 +135,7 @@ impl App {
                 }
             }
             GuiCommand::Seek(delta) => {
-                self.sync_state.reset();
-                if let Err(e) = self.pipeline_manager.seek(delta) {
-                    eprintln!("Seek failed: {}", e);
-                }
+                self.trigger_seek(delta);
             }
             GuiCommand::VolumeUp(step) => {
                 let mut state = self.state.lock();
@@ -237,6 +234,23 @@ impl App {
             }
         }
     }
+
+    fn trigger_seek(&mut self, delta: SeekDelta) {
+        let now = Instant::now();
+        if now - self.last_seek_time < Duration::from_millis(SEEK_DEBOUNCE_MS) {
+            return;
+        }
+        self.last_seek_time = now;
+        self.sync_state.reset();
+        self.audio_clock.reset();
+        if self.has_audio {
+            self.buffering.set(true);
+            self.audio_clear_requested.store(true, Ordering::SeqCst);
+        }
+        if let Err(e) = self.pipeline_manager.seek(delta) {
+            eprintln!("Seek failed: {}", e);
+        }
+    }
 }
 
 impl ApplicationHandler for App {
@@ -287,7 +301,7 @@ impl ApplicationHandler for App {
                     self.start_instant.elapsed().as_nanos() as u64
                 };
 
-                if !self.pipeline_manager.is_buffering() {
+                if !self.has_audio || !self.pipeline_manager.is_buffering() {
                     if let Some(front_pts) = self.pipeline_manager.peek_video_pts() {
                         let adjusted_pts = self.sync_state.adjust_pts(front_pts, now);
                         let delta = adjusted_pts - now as i64;
@@ -344,22 +358,7 @@ impl ApplicationHandler for App {
                 };
 
                 if let Some(delta) = delta {
-                    let now = Instant::now();
-                    if now - self.last_seek_time < Duration::from_millis(SEEK_DEBOUNCE_MS) {
-                        return;
-                    }
-                    self.last_seek_time = now;
-                    self.sync_state.reset();
-
-                    self.audio_clock.reset();
-                    if self.has_audio {
-                        self.buffering.set(true);
-                        self.audio_clear_requested.store(true, Ordering::SeqCst);
-                    }
-
-                    if let Err(e) = self.pipeline_manager.seek(delta) {
-                        eprintln!("Seek failed: {}", e);
-                    }
+                    self.trigger_seek(delta);
                 }
             }
 
@@ -369,10 +368,6 @@ impl ApplicationHandler for App {
 
     fn about_to_wait(&mut self, _event_loop: &ActiveEventLoop) {
         while let Ok(cmd) = self.cmd_rx.try_recv() {
-            // Reset sync state on seek commands
-            if let GuiCommand::Seek(_) = cmd {
-                self.sync_state.reset();
-            }
             self.handle_gui_command(cmd);
         }
         if let Some(window) = self.window.as_ref() {
