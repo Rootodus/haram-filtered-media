@@ -81,7 +81,7 @@ impl PipelineController {
         playback_state: Arc<AtomicU8>,
     ) -> Self {
         let pool = Arc::new(SlotPool::<VIDEO_SLOT_SIZE>::new(N_V));
-        let buffer = Arc::new(MediaBuffer::new(5.0, 30.0, 44100, 2048));
+        let buffer = Arc::new(MediaBuffer::default());
         let (ml_tx, ml_rx) = bounded::<PackedIndex>(N_V);
         let running = Arc::new(AtomicBool::new(true));
         let (cmd_tx, cmd_rx) = bounded(32);
