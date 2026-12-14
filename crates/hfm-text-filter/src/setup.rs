@@ -52,11 +52,10 @@ pub fn resolve_config_in_dirs(candidates: &[PathBuf]) -> Result<(PathBuf, Vec<St
 pub fn resolve_config() -> Result<(PathBuf, Vec<String>), String> {
     let mut candidates = Vec::new();
 
-    if let Ok(exe) = std::env::current_exe() {
-        if let Some(parent) = exe.parent() {
+    if let Ok(exe) = std::env::current_exe()
+        && let Some(parent) = exe.parent() {
             candidates.push(parent.to_path_buf());
         }
-    }
 
     if let Ok(cwd) = std::env::current_dir() {
         candidates.push(cwd);

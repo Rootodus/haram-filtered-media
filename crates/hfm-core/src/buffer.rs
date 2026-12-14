@@ -87,8 +87,8 @@ impl MediaBuffer {
 
         let pts = frame.pts;
         // Monotonicity check unless seeking
-        if !self.is_seeking() {
-            if let Some(last_pts) = *self.video_last_pts.lock() {
+        if !self.is_seeking()
+            && let Some(last_pts) = *self.video_last_pts.lock() {
                 debug_assert!(
                     pts >= last_pts,
                     "Video PTS went backwards: {:?} < {:?}",
@@ -96,7 +96,6 @@ impl MediaBuffer {
                     last_pts
                 );
             }
-        }
 
         match self.video_queue.push(frame) {
             Ok(()) => {
@@ -111,8 +110,8 @@ impl MediaBuffer {
 
     pub fn push_audio(&self, chunk: AudioChunk) -> Result<(), AudioChunk> {
         let pts = chunk.pts;
-        if !self.is_seeking() {
-            if let Some(last_pts) = *self.audio_last_pts.lock() {
+        if !self.is_seeking()
+            && let Some(last_pts) = *self.audio_last_pts.lock() {
                 debug_assert!(
                     pts >= last_pts,
                     "Audio PTS went backwards: {:?} < {:?}",
@@ -120,7 +119,6 @@ impl MediaBuffer {
                     last_pts
                 );
             }
-        }
 
         match self.audio_queue.push(chunk) {
             Ok(()) => {

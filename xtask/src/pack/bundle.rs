@@ -66,14 +66,14 @@ pub fn bundle_binary(config: &CrateConfig) -> Result<()> {
     // --- 5. Set rpath on Linux/macOS for the core binary ---
     if os == "linux" {
         let status = Command::new("patchelf")
-            .args(&["--set-rpath", "$ORIGIN", dest_core.to_str().unwrap()])
+            .args(["--set-rpath", "$ORIGIN", dest_core.to_str().unwrap()])
             .status()?;
         if !status.success() {
             eprintln!("Warning: patchelf failed (is it installed?)");
         }
     } else if os == "macos" {
         let status = Command::new("install_name_tool")
-            .args(&[
+            .args([
                 "-add_rpath",
                 "@executable_path",
                 dest_core.to_str().unwrap(),

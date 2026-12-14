@@ -60,6 +60,12 @@ impl AudioClock {
     }
 }
 
+impl Default for AudioClock {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 /// Atomic seek generation counter.
 pub struct SeekGeneration {
     generation: AtomicU64,
@@ -80,6 +86,12 @@ impl SeekGeneration {
     /// Increment the generation. Called on each seek.
     pub(crate) fn increment(&self) -> u64 {
         self.generation.fetch_add(1, Ordering::AcqRel) + 1
+    }
+}
+
+impl Default for SeekGeneration {
+    fn default() -> Self {
+        Self::new()
     }
 }
 

@@ -83,15 +83,12 @@ pub fn get_pypi_wheel_url(package: &str, version: &str, platform_substr: &str) -
         .as_array()
         .ok_or_else(|| anyhow::anyhow!("No 'urls' array in PyPI response"))?;
     for entry in urls {
-        if let Some(filename) = entry["filename"].as_str() {
-            if filename.ends_with(".whl") && filename.contains(platform_substr) {
-                if filename.contains("cp39-abi3") {
-                    if let Some(url) = entry["url"].as_str() {
+        if let Some(filename) = entry["filename"].as_str()
+            && filename.ends_with(".whl") && filename.contains(platform_substr)
+                && filename.contains("cp39-abi3")
+                    && let Some(url) = entry["url"].as_str() {
                         return Ok(url.to_string());
                     }
-                }
-            }
-        }
     }
     bail!(
         "No matching wheel found for package={}, version={}, platform={}",
@@ -147,18 +144,17 @@ pub fn copy_libraries(src_dir: &Path, dest_dir: &Path, plugin_subdir: Option<&st
                     continue; // skip plugin files – they will be handled in the second loop
                 }
             }
-            if let Some(ext_os) = path.extension() {
-                if ext_os == ext {
+            if let Some(ext_os) = path.extension()
+                && ext_os == ext {
                     let dest = dest_dir.join(path.file_name().unwrap());
                     fs::copy(path, &dest)?;
                 }
-            }
         }
     }
 
     // Second loop: if a plugin subdirectory is requested, find it and copy its contents.
-    if let Some(sub) = plugin_subdir {
-        if let Some(plugin_src) = find_plugin_dir(src_dir, sub) {
+    if let Some(sub) = plugin_subdir
+        && let Some(plugin_src) = find_plugin_dir(src_dir, sub) {
             let plugin_dest = dest_dir.join(sub);
             ensure_dir(&plugin_dest)?;
             for entry in WalkDir::new(&plugin_src) {
@@ -179,7 +175,6 @@ pub fn copy_libraries(src_dir: &Path, dest_dir: &Path, plugin_subdir: Option<&st
                 }
             }
         }
-    }
 
     Ok(())
 }

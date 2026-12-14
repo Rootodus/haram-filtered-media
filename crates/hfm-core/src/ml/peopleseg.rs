@@ -16,7 +16,6 @@ use ort::{
     value::{Value, ValueType},
 };
 use parking_lot::Mutex;
-use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Instant;
 
 pub struct PeopleSegFilter {
@@ -149,16 +148,14 @@ impl PeopleSegFilter {
                     if active_ones > 0 {
                         temp[row_offset + x] = 1;
                     }
-                    if x >= half {
-                        if output[row_offset + (x - half)] == 1 {
+                    if x >= half
+                        && output[row_offset + (x - half)] == 1 {
                             active_ones -= 1;
                         }
-                    }
-                    if x + half + 1 < width {
-                        if output[row_offset + (x + half + 1)] == 1 {
+                    if x + half + 1 < width
+                        && output[row_offset + (x + half + 1)] == 1 {
                             active_ones += 1;
                         }
-                    }
                 }
             }
             let mut new_output = vec![0u8; width * height];
@@ -173,16 +170,14 @@ impl PeopleSegFilter {
                     if active_ones > 0 {
                         new_output[y * width + x] = 1;
                     }
-                    if y >= half {
-                        if temp[(y - half) * width + x] == 1 {
+                    if y >= half
+                        && temp[(y - half) * width + x] == 1 {
                             active_ones -= 1;
                         }
-                    }
-                    if y + half + 1 < height {
-                        if temp[(y + half + 1) * width + x] == 1 {
+                    if y + half + 1 < height
+                        && temp[(y + half + 1) * width + x] == 1 {
                             active_ones += 1;
                         }
-                    }
                 }
             }
             output = new_output;
@@ -243,7 +238,7 @@ impl VideoFilter for PeopleSegFilter {
             }
         }
 
-        let pre_dur = pre_start.elapsed();
+        let _pre_dur = pre_start.elapsed();
 
         // --- 2. Inference ---
         let inf_start = Instant::now();
@@ -255,7 +250,7 @@ impl VideoFilter for PeopleSegFilter {
             .get(self.output_name.as_str())
             .ok_or_else(|| anyhow!("Output tensor missing"))?;
         let (_, raw_slice) = output_tensor.try_extract_tensor::<f32>()?;
-        let inf_dur = inf_start.elapsed();
+        let _inf_dur = inf_start.elapsed();
 
         // --- 3. Postprocess: fused upscale + blackout ---
         let post_start = Instant::now();
@@ -328,8 +323,8 @@ impl VideoFilter for PeopleSegFilter {
 
         // Guards go out of scope here, releasing the locks
 
-        let post_dur = post_start.elapsed();
-        let total_dur = frame_start.elapsed();
+        let _post_dur = post_start.elapsed();
+        let _total_dur = frame_start.elapsed();
 
         Ok(())
     }

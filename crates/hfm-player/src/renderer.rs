@@ -164,76 +164,73 @@ impl Renderer {
         );
 
         // --- 6. Render pass ---
-        match self.surface.get_current_texture() {
-            wgpu::CurrentSurfaceTexture::Success(frame) => {
-                let view = frame
-                    .texture
-                    .create_view(&wgpu::TextureViewDescriptor::default());
+        if let wgpu::CurrentSurfaceTexture::Success(frame) = self.surface.get_current_texture() {
+            let view = frame
+                .texture
+                .create_view(&wgpu::TextureViewDescriptor::default());
 
-                {
-                    let pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
-                        label: Some("Render Pass"),
-                        color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                            view: &view,
-                            resolve_target: None,
-                            ops: wgpu::Operations {
-                                load: wgpu::LoadOp::Clear(wgpu::Color {
-                                    r: 0.0,
-                                    g: 0.0,
-                                    b: 0.0,
-                                    a: 1.0,
-                                }),
-                                store: wgpu::StoreOp::Store,
-                            },
-                            depth_slice: None,
-                        })],
-                        depth_stencil_attachment: None,
-                        timestamp_writes: None,
-                        occlusion_query_set: None,
-                        multiview_mask: None,
-                    });
+            {
+                let pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                    label: Some("Render Pass"),
+                    color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                        view: &view,
+                        resolve_target: None,
+                        ops: wgpu::Operations {
+                            load: wgpu::LoadOp::Clear(wgpu::Color {
+                                r: 0.0,
+                                g: 0.0,
+                                b: 0.0,
+                                a: 1.0,
+                            }),
+                            store: wgpu::StoreOp::Store,
+                        },
+                        depth_slice: None,
+                    })],
+                    depth_stencil_attachment: None,
+                    timestamp_writes: None,
+                    occlusion_query_set: None,
+                    multiview_mask: None,
+                });
 
-                    // Extend lifetime to 'static for egui-wgpu
-                    let mut pass = pass.forget_lifetime();
+                // Extend lifetime to 'static for egui-wgpu
+                let mut pass = pass.forget_lifetime();
 
-                    // ---- Set viewport and scissor for video ----
-                    if visible_height > 0 {
-                        pass.set_viewport(
-                            0.0,
-                            0.0,
-                            self.config.width as f32,
-                            visible_height as f32,
-                            0.0,
-                            1.0,
-                        );
-                        pass.set_scissor_rect(0, 0, self.config.width, visible_height);
-                    }
-
-                    // Draw video quad
-                    if has_frame {
-                        self.video.draw(&mut pass);
-                    }
-
-                    // ---- Reset for egui (full window) ----
+                // ---- Set viewport and scissor for video ----
+                if visible_height > 0 {
                     pass.set_viewport(
                         0.0,
                         0.0,
                         self.config.width as f32,
-                        self.config.height as f32,
+                        visible_height as f32,
                         0.0,
                         1.0,
                     );
-                    pass.set_scissor_rect(0, 0, self.config.width, self.config.height);
-
-                    // Draw egui overlay (bottom panel will be on top)
-                    self.egui
-                        .render(&mut pass, &clipped_primitives, &screen_descriptor);
+                    pass.set_scissor_rect(0, 0, self.config.width, visible_height);
                 }
 
-                self.queue.submit(Some(encoder.finish()));
-                self.queue.present(frame);
+                // Draw video quad
+                if has_frame {
+                    self.video.draw(&mut pass);
+                }
+
+                // ---- Reset for egui (full window) ----
+                pass.set_viewport(
+                    0.0,
+                    0.0,
+                    self.config.width as f32,
+                    self.config.height as f32,
+                    0.0,
+                    1.0,
+                );
+                pass.set_scissor_rect(0, 0, self.config.width, self.config.height);
+
+                // Draw egui overlay (bottom panel will be on top)
+                self.egui
+                    .render(&mut pass, &clipped_primitives, &screen_descriptor);
             }
-            _ => {}
+
+            self.queue.submit(Some(encoder.finish()));
+            self.queue.present(frame);
         }
     }
 }

@@ -155,7 +155,7 @@ impl App {
 
                 // Determine video path
                 let video_path = {
-                    let mut state = self.state.lock();
+                    let state = self.state.lock();
                     if let Some(path) = state.video_path.clone() {
                         path
                     } else {
@@ -301,14 +301,14 @@ impl ApplicationHandler for App {
                     self.start_instant.elapsed().as_nanos() as u64
                 };
 
-                if !self.has_audio || !self.pipeline_manager.is_buffering() {
-                    if let Some(front_pts) = self.pipeline_manager.peek_video_pts() {
+                if (!self.has_audio || !self.pipeline_manager.is_buffering())
+                    && let Some(front_pts) = self.pipeline_manager.peek_video_pts() {
                         let adjusted_pts = self.sync_state.adjust_pts(front_pts, now);
                         let delta = adjusted_pts - now as i64;
 
                         // Only pop and update frame if we are in sync (or within tolerance)
-                        if !self.audio_clock.is_initialized() || delta <= SYNC_TOLERANCE_NS {
-                            if let Some(frame) = self.pipeline_manager.pop_processed_frame() {
+                        if (!self.audio_clock.is_initialized() || delta <= SYNC_TOLERANCE_NS)
+                            && let Some(frame) = self.pipeline_manager.pop_processed_frame() {
                                 frame_to_render = Some(frame.data);
                                 if state.lock().is_loading {
                                     state.lock().is_loading = false;
@@ -321,10 +321,8 @@ impl ApplicationHandler for App {
                                     self.fps_timer = Instant::now();
                                 }
                             }
-                        }
                         // If not in sync, we keep the last frame (no update).
                     }
-                }
 
                 // Always render the UI, even if no new video frame is available.
                 renderer.render(frame_to_render, state, bridge);

@@ -46,10 +46,10 @@ fn resolve_model_path(filename: &str) -> PathBuf {
     }
 
     // 3. Fallback to development path.
-    let dev_path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+    
+    PathBuf::from(env!("CARGO_MANIFEST_DIR"))
         .join("../hfm-core/models")
-        .join(filename);
-    dev_path
+        .join(filename)
 }
 
 /// Adapter that turns `Receiver<RawVideoFrame>` into `hfm_core::FrameSource`.

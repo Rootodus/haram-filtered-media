@@ -87,7 +87,7 @@ impl EguiOverlay {
         let input = self.egui_state.take_egui_input(&self.window);
         self.egui_state.egui_ctx().run_ui(input, |ctx| {
             let mut state_guard = state.lock();
-            gui::ui(ctx, &mut *state_guard, bridge);
+            gui::ui(ctx, &mut state_guard, bridge);
         })
     }
 

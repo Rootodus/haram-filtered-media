@@ -6,7 +6,7 @@ use crate::coordination::{PlaybackState, SeekGeneration};
 use crate::filter::VideoFilter;
 use crate::memory::{PackedIndex, SlotPool};
 use crate::ml::PeopleSegFilter;
-use crossbeam_channel::{Receiver, Sender, TryRecvError, bounded};
+use crossbeam_channel::{Receiver, Sender, bounded};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
 use std::thread;
@@ -224,12 +224,11 @@ impl PipelineController {
                         slot_pool.discard_slot(packed);
                         continue;
                     }
-                    let _ = slot_pool.with_payload_mut(packed, |payload| {
-                        if filter_enabled {
-                            if let Err(e) = model.filter_frame(payload, WIDTH, HEIGHT) {
+                    slot_pool.with_payload_mut(packed, |payload| {
+                        if filter_enabled
+                            && let Err(e) = model.filter_frame(payload, WIDTH, HEIGHT) {
                                 eprintln!("[ML] filter_frame failed: {e}");
                             }
-                        }
                     });
                     let pts_ns = slot_pool.get_pts_ns(packed);
                     let pts = Pts(pts_ns);
@@ -307,7 +306,7 @@ impl PipelineController {
     fn run_loop(
         mut source: Box<dyn FrameSource>,
         buffer: Arc<MediaBuffer>,
-        generation: Arc<SeekGeneration>,
+        _generation: Arc<SeekGeneration>,
         playback_state: Arc<AtomicU8>,
         slot_pool: Arc<SlotPool<VIDEO_SLOT_SIZE>>,
         ml_tx: Sender<PackedIndex>,

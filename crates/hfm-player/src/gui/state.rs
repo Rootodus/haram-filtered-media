@@ -34,7 +34,7 @@ impl Volume {
     }
 
     pub fn step_down(&mut self, step: u8) {
-        self.0 = (self.0 - step).max(Self::MIN);
+        self.0 = (self.0 - step);
     }
 }
 
@@ -83,16 +83,13 @@ pub struct AppState {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Default)]
 pub enum AppMode {
+    #[default]
     Setup,
     Playback,
 }
 
-impl Default for AppMode {
-    fn default() -> Self {
-        Self::Setup
-    }
-}
 
 impl AppState {
     /// Returns true if a video file is loaded.

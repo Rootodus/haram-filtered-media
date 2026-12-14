@@ -62,8 +62,8 @@ impl GstSource {
             .caps(
                 &gst::Caps::builder("audio/x-raw")
                     .field("format", "F32LE")
-                    .field("rate", 44100 as i32)
-                    .field("channels", 2 as i32)
+                    .field("rate", 44100_i32)
+                    .field("channels", 2_i32)
                     .field("layout", "interleaved")
                     .build(),
             )
@@ -73,7 +73,7 @@ impl GstSource {
             .build();
         let audio_sink_element = audio_sink.upcast_ref::<gst::Element>().clone();
 
-        pipeline.add_many(&[
+        pipeline.add_many([
             &src,
             &decodebin,
             &video_convert,
@@ -84,7 +84,7 @@ impl GstSource {
             &audio_sink_element,
         ])?;
 
-        gst::Element::link_many(&[&src, &decodebin])?;
+        gst::Element::link_many([&src, &decodebin])?;
 
         let video_convert_clone = video_convert.clone();
         let audio_convert_clone = audio_convert.clone();
@@ -106,7 +106,7 @@ impl GstSource {
                     let src_pad = src_pad.clone();
                     if let Err(e) = src_pad.link(&sink_pad) {
                         eprintln!("Failed to link video pad to videoconvert: {}", e);
-                    } else if let Err(e) = gst::Element::link_many(&[
+                    } else if let Err(e) = gst::Element::link_many([
                         &video_convert_clone,
                         &video_scale_clone,
                         &video_sink_element_clone,
@@ -122,7 +122,7 @@ impl GstSource {
                     let src_pad = src_pad.clone();
                     if let Err(e) = src_pad.link(&sink_pad) {
                         eprintln!("Failed to link audio pad to audioconvert: {}", e);
-                    } else if let Err(e) = gst::Element::link_many(&[
+                    } else if let Err(e) = gst::Element::link_many([
                         &audio_convert_clone,
                         &audio_resample_clone,
                         &audio_sink_element_clone,
