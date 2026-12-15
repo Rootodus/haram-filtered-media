@@ -26,6 +26,9 @@ egui = { workspace = true }
 egui-wgpu = { workspace = true }
 egui-winit = { workspace = true }
 dhat = { workspace = true, optional = true }
+oxideav = { workspace = true }
+oxideav-meta = { workspace = true }
+oxideav-pixfmt = { workspace = true }
 
 # GPU & windowing (target-specific features)
 [target.'cfg(target_os = "windows")'.dependencies]
@@ -46,5 +49,5 @@ naga = { workspace = true, features = ["wgsl-in"] }
 [features]
 default = []
 only-gui-no-console = [] # enables GUI-only mode (no console on Windows)
-no-default-video = [] # Disables default video fallback for distribution
+no-default-video = []    # Disables default video fallback for distribution
 dhat = ["dep:dhat"]
