@@ -62,12 +62,6 @@ impl DemucsConfig {
     }
 }
 
-/// Spawn the HT‑Demucs worker thread.
-///
-/// This worker is a pure transform:
-/// `RawAudioChunk` -> `ProcessedAudioChunk`
-///
-/// It does not know about GStreamer, CPAL, wgpu, or playback state.
 pub fn spawn_demucs_worker(
     config: DemucsConfig,
     rx: Receiver<RawAudioChunk>,
@@ -91,6 +85,7 @@ pub fn spawn_demucs_worker(
 
             let window_samples = config.window_size;
             let hop_samples = ((window_samples as f32) * (1.0 - OVERLAP_RATIO)) as usize;
+            let overlap_samples = window_samples - hop_samples;
 
             let hann: Vec<f32> = (0..window_samples)
                 .map(|i| {
@@ -102,88 +97,86 @@ pub fn spawn_demucs_worker(
 
             let mut input_buffer: Vec<f32> = Vec::new();
             let mut overlap_out: Vec<f32> = vec![0.0; window_samples * 2];
+            let mut weight_acc: Vec<f32> = vec![0.0; window_samples];
             let mut next_output_pts_ns: Option<u64> = None;
+            let mut is_first_chunk = true;
 
-            loop {
-                match rx.recv() {
-                    Ok(chunk) => {
-                        // If this chunk is stale, clear all internal state and wait
-                        // for data from the new generation.
-                        if chunk.generation != generation.current() {
-                            input_buffer.clear();
-                            overlap_out.fill(0.0);
-                            next_output_pts_ns = None;
-                            continue;
+            while let Ok(chunk) = rx.recv() {
+                if chunk.generation != generation.current() {
+                    input_buffer.clear();
+                    overlap_out.fill(0.0);
+                    weight_acc.fill(0.0);
+                    next_output_pts_ns = None;
+                    is_first_chunk = true;
+                    continue;
+                }
+
+                if next_output_pts_ns.is_none() {
+                    next_output_pts_ns = Some(chunk.pts_ns);
+                }
+
+                input_buffer.extend_from_slice(&chunk.samples);
+
+                while input_buffer.len() >= window_samples * 2 {
+                    let processed = match run_inference(
+                        &mut session,
+                        &input_name,
+                        &output_name,
+                        &input_buffer[..window_samples * 2],
+                        window_samples,
+                    ) {
+                        Ok(p) => p,
+                        Err(e) => {
+                            eprintln!("Demucs inference error: {e}");
+                            return;
                         }
+                    };
 
-                        if next_output_pts_ns.is_none() {
-                            next_output_pts_ns = Some(chunk.pts_ns);
-                        }
-
-                        input_buffer.extend_from_slice(&chunk.samples);
-
-                        while input_buffer.len() >= window_samples * 2 {
-                            let mut windowed = input_buffer[..window_samples * 2].to_vec();
-                            apply_window(&mut windowed, &hann);
-
-                            let processed = match run_inference(
-                                &mut session,
-                                &input_name,
-                                &output_name,
-                                &windowed,
-                                window_samples,
-                            ) {
-                                Ok(p) => p,
-                                Err(e) => {
-                                    eprintln!("Demucs inference error: {e}");
-                                    return;
-                                }
-                            };
-
-                            for i in 0..(window_samples * 2) {
-                                let idx = i / 2;
-                                overlap_out[i] += processed[i] * hann[idx];
-                            }
-
-                            let output_hop = overlap_out[..hop_samples * 2].to_vec();
-
-                            overlap_out.drain(0..(hop_samples * 2));
-                            overlap_out.extend_from_slice(&vec![0.0; hop_samples * 2]);
-                            input_buffer.drain(0..(hop_samples * 2));
-
-                            let current_pts = next_output_pts_ns.unwrap_or(0);
-                            next_output_pts_ns = Some(
-                                current_pts
-                                    + (hop_samples as u64 * 1_000_000_000 / SAMPLE_RATE as u64),
-                            );
-
-                            let msg = ProcessedAudioChunk {
-                                samples: output_hop,
-                                pts_ns: current_pts,
-                                generation: chunk.generation,
-                            };
-
-                            if tx.send(msg).is_err() {
-                                return;
-                            }
-                        }
+                    for idx in 0..window_samples {
+                        let w = if is_first_chunk && idx < overlap_samples {
+                            1.0
+                        } else {
+                            hann[idx]
+                        };
+                        overlap_out[idx * 2] += processed[idx * 2] * w;
+                        overlap_out[idx * 2 + 1] += processed[idx * 2 + 1] * w;
+                        weight_acc[idx] += w;
                     }
-                    Err(_) => break,
+                    is_first_chunk = false;
+
+                    let mut output_hop = vec![0.0; hop_samples * 2];
+                    for idx in 0..hop_samples {
+                        let norm = weight_acc[idx].max(1e-6);
+                        output_hop[idx * 2] = overlap_out[idx * 2] / norm;
+                        output_hop[idx * 2 + 1] = overlap_out[idx * 2 + 1] / norm;
+                    }
+
+                    overlap_out.drain(0..(hop_samples * 2));
+                    overlap_out.resize(window_samples * 2, 0.0);
+                    weight_acc.drain(0..hop_samples);
+                    weight_acc.resize(window_samples, 0.0);
+                    input_buffer.drain(0..(hop_samples * 2));
+
+                    let current_pts = next_output_pts_ns.unwrap_or(0);
+                    next_output_pts_ns = Some(
+                        current_pts + (hop_samples as u64 * 1_000_000_000 / SAMPLE_RATE as u64),
+                    );
+
+                    let msg = ProcessedAudioChunk {
+                        samples: output_hop,
+                        pts_ns: current_pts,
+                        generation: chunk.generation,
+                    };
+
+                    if tx.send(msg).is_err() {
+                        return;
+                    }
                 }
             }
 
             println!("Demucs worker thread finished");
         })
         .expect("Failed to spawn Demucs worker thread")
-}
-
-// Helper functions
-fn apply_window(samples: &mut [f32], window: &[f32]) {
-    let n_samples = samples.len() / 2;
-    for i in 0..n_samples {
-        samples[i * 2] *= window[i];
-        samples[i * 2 + 1] *= window[i];
-    }
 }
 
 fn interleaved_to_planar(samples: &[f32], n_samples: usize) -> Vec<f32> {
@@ -199,10 +192,10 @@ fn run_inference(
     session: &mut Session,
     input_name: &str,
     output_name: &str,
-    windowed_interleaved: &[f32],
+    interleaved: &[f32],
     window_samples: usize,
 ) -> Result<Vec<f32>> {
-    let planar = interleaved_to_planar(windowed_interleaved, window_samples);
+    let planar = interleaved_to_planar(interleaved, window_samples);
     let input_tensor = Value::from_array(([1, 2, window_samples], planar))
         .map_err(|e| anyhow!("Failed to create input tensor: {e}"))?;
 
