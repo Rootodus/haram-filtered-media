@@ -396,8 +396,6 @@ impl PipelineManager {
             rx: video_rx,
             generation: self.generation.clone(),
         };
-        let video_model_path = resolve_model_path("human_segmentation_pphumanseg_2023mar.onnx");
-        let video_config = self.build_video_config(video_backend);
         let model = if filter_enabled {
             let video_model_path = resolve_model_path("human_segmentation_pphumanseg_2023mar.onnx");
             let video_config = self.build_video_config(video_backend);
