@@ -47,7 +47,25 @@ regex = "1.13.1"
 tower-http = "0.7.1"
 oxideav = "0.0.7"
 oxideav-meta = { version = "0.0.5", default-features = false, features = [
-    "pure-rust",
+    "audio-filter",
+    "mp4",
+    "mov",
+    "mkv",
+    "ogg",
+    "avi",
+    "flv",
+    "mpegts",
+    "h264",
+    "h265",
+    "vp8",
+    "vp9",
+    "av1",
+    "aac",
+    "opus",
+    "mp3",
+    "flac",
+    "vorbis",
+    "ac3",
 ] }
 oxideav-pixfmt = "0.1.14"
 # --- Dev and Build Tooling ---
