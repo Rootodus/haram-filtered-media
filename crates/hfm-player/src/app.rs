@@ -39,6 +39,7 @@ pub struct App {
     sync_state: SyncState,
     volume_atomic: Arc<AtomicU8>,
     start_instant: Instant,
+    pending_seek_preview: bool,
 }
 
 impl App {
@@ -82,6 +83,7 @@ impl App {
             sync_state: SyncState::new(),
             volume_atomic,
             start_instant: Instant::now(),
+            pending_seek_preview: false,
         }
     }
 
@@ -227,6 +229,7 @@ impl App {
                 state.is_loading = false;
                 // Reset fallback clock when going back to setup
                 self.start_instant = Instant::now();
+                self.pending_seek_preview = false;
                 self.sync_state.reset();
                 self.last_frame = None;
             }
@@ -251,6 +254,8 @@ impl App {
 
         self.sync_state.reset();
         self.audio_clock.seek_to(target_ns);
+        let is_paused = self.state.lock().playback_state == PlaybackState::Paused;
+        self.pending_seek_preview = is_paused;
         if self.has_audio {
             self.buffering.set(true);
             self.audio_clear_requested.store(true, Ordering::SeqCst);
@@ -295,46 +300,52 @@ impl ApplicationHandler for App {
                 let state = self.state.clone();
                 let bridge = &self.bridge;
 
-                // Update current time from audio clock for UI
-                {
-                    let mut state = state.lock();
-                    state.current_time_ns = self.audio_clock.now_ns();
-                }
+                let playback_state = {
+                    let mut s = state.lock();
+                    s.current_time_ns = self.audio_clock.now_ns();
+                    s.playback_state
+                };
 
                 let mut frame_to_render = self.last_frame.clone();
                 let now = if self.audio_clock.is_initialized() {
                     self.audio_clock.now_ns()
                 } else {
-                    // Fallback to system monotonic time since playback start
                     self.start_instant.elapsed().as_nanos() as u64
                 };
 
-                if (!self.has_audio || !self.pipeline_manager.is_buffering())
-                    && let Some(front_pts) = self.pipeline_manager.peek_video_pts()
-                {
-                    let adjusted_pts = self.sync_state.adjust_pts(front_pts, now);
-                    let delta = adjusted_pts - now as i64;
+                let can_advance = playback_state == PlaybackState::Playing
+                    && (!self.has_audio || !self.pipeline_manager.is_buffering());
 
-                    // Only pop and update frame if we are in sync (or within tolerance)
-                    if (!self.audio_clock.is_initialized() || delta <= SYNC_TOLERANCE_NS)
-                        && let Some(frame) = self.pipeline_manager.pop_processed_frame()
-                    {
-                        frame_to_render = Some(frame.data);
-                        if state.lock().is_loading {
-                            state.lock().is_loading = false;
-                        }
-                        self.last_frame = frame_to_render.clone();
-                        self.frame_count += 1;
-                        if self.fps_timer.elapsed() >= Duration::from_secs(1) {
-                            println!("Video FPS: {}", self.frame_count);
-                            self.frame_count = 0;
-                            self.fps_timer = Instant::now();
+                if can_advance {
+                    if let Some(front_pts) = self.pipeline_manager.peek_video_pts() {
+                        let adjusted_pts = self.sync_state.adjust_pts(front_pts, now);
+                        let delta = adjusted_pts - now as i64;
+
+                        if (!self.audio_clock.is_initialized() || delta <= SYNC_TOLERANCE_NS)
+                            && let Some(frame) = self.pipeline_manager.pop_processed_frame()
+                        {
+                            frame_to_render = Some(frame.data);
+                            if state.lock().is_loading {
+                                state.lock().is_loading = false;
+                            }
+                            self.last_frame = frame_to_render.clone();
+                            self.frame_count += 1;
+                            if self.fps_timer.elapsed() >= Duration::from_secs(1) {
+                                println!("Video FPS: {}", self.frame_count);
+                                self.frame_count = 0;
+                                self.fps_timer = Instant::now();
+                            }
                         }
                     }
-                    // If not in sync, we keep the last frame (no update).
+                } else if playback_state == PlaybackState::Paused
+                    && self.pending_seek_preview
+                    && let Some(frame) = self.pipeline_manager.pop_processed_frame()
+                {
+                    frame_to_render = Some(frame.data);
+                    self.last_frame = frame_to_render.clone();
+                    self.pending_seek_preview = false;
                 }
 
-                // Always render the UI, even if no new video frame is available.
                 renderer.render(frame_to_render, state, bridge);
 
                 self.window.as_ref().unwrap().request_redraw();
