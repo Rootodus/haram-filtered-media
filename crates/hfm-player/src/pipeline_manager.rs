@@ -123,7 +123,9 @@ fn spawn_media_pump(
                     }
                 }
 
-                if let Some((data, pts_ns)) = source.try_pull_video_frame(Duration::from_millis(1))
+                if !video_tx.is_full()
+                    && let Some((data, pts_ns)) =
+                        source.try_pull_video_frame(Duration::from_millis(1))
                 {
                     let msg = RawVideoFrame {
                         data,
