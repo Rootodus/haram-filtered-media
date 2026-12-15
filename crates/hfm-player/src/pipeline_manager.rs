@@ -61,24 +61,16 @@ impl FrameSource for ChannelVideoSource {
     fn try_pull_frame(&mut self, timeout: Duration) -> PullOutcome {
         let deadline = Instant::now() + timeout;
         loop {
-            let now = Instant::now();
-            if now >= deadline {
-                return PullOutcome::Empty;
-            }
-            let remaining = deadline - now;
+            let remaining = deadline.saturating_duration_since(Instant::now());
             match self.rx.recv_timeout(remaining) {
-                Ok(frame) => {
-                    if frame.generation == self.generation.current() {
-                        return PullOutcome::Frame(frame.data, frame.pts_ns);
+                Ok(msg) => {
+                    if msg.generation != self.generation.current() {
+                        continue; // Discard stale pre-seek frame immediately
                     }
-                    // Stale – discard and keep waiting.
+                    return PullOutcome::Frame(msg.data, msg.pts_ns);
                 }
-                Err(crossbeam_channel::RecvTimeoutError::Timeout) => {
-                    return PullOutcome::Empty;
-                }
-                Err(crossbeam_channel::RecvTimeoutError::Disconnected) => {
-                    return PullOutcome::Eos;
-                }
+                Err(crossbeam_channel::RecvTimeoutError::Timeout) => return PullOutcome::Empty,
+                Err(crossbeam_channel::RecvTimeoutError::Disconnected) => return PullOutcome::Eos,
             }
         }
     }
