@@ -239,63 +239,53 @@ pub fn spawn_audio_output(
             println!("[AUDIO_OUT] playback started");
 
             // Main receive loop.
-            loop {
-                match rx.recv() {
-                    Ok(chunk) => {
-                        if chunk.generation != generation.current() {
-                            continue; // stale
-                        }
+            while let Ok(chunk) = rx.recv() {
+                if chunk.generation != generation.current() {
+                    continue; // stale
+                }
 
-                        // New generation: request the callback to clear old audio.
-                        if chunk.generation != current_generation {
-                            clear_audio.store(true, Ordering::SeqCst);
+                // New generation: request the callback to clear old audio.
+                if chunk.generation != current_generation {
+                    clear_audio.store(true, Ordering::SeqCst);
 
-                            // Wait until callback has drained old samples.
-                            while clear_audio.load(Ordering::Acquire) {
-                                thread::sleep(Duration::from_millis(1));
-                            }
-
-                            current_generation = chunk.generation;
-                            audio_clock.reset();
-                            base_pts_initialized = false;
-                        }
-
-                        if !base_pts_initialized {
-                            audio_clock.set_base_pts(chunk.pts_ns);
-                            base_pts_initialized = true;
-                        }
-
-                        let samples = if output_rate != source_rate {
-                            resample_interleaved(
-                                &chunk.samples,
-                                source_rate,
-                                output_rate,
-                                output_channels,
-                            )
-                        } else {
-                            chunk.samples
-                        };
-
-                        let mut written = 0;
-                        while written < samples.len() {
-                            // Stop pushing if generation changes mid-push.
-                            if chunk.generation != generation.current() {
-                                break;
-                            }
-
-                            // If paused, stop pushing to avoid filling ring buffer unnecessarily.
-                            let state_val = state.load(Ordering::Acquire);
-                            if state_val != PlaybackState::Playing as u8 {
-                                break;
-                            }
-
-                            written += out_prod.push_slice(&samples[written..]);
-                            if written < samples.len() {
-                                thread::sleep(Duration::from_millis(1));
-                            }
-                        }
+                    // Wait until callback has drained old samples.
+                    while clear_audio.load(Ordering::Acquire) {
+                        thread::sleep(Duration::from_millis(1));
                     }
-                    Err(_) => break,
+
+                    current_generation = chunk.generation;
+                    audio_clock.reset();
+                    base_pts_initialized = false;
+                }
+
+                if !base_pts_initialized {
+                    audio_clock.set_base_pts(chunk.pts_ns);
+                    base_pts_initialized = true;
+                }
+
+                let samples = if output_rate != source_rate {
+                    resample_interleaved(&chunk.samples, source_rate, output_rate, output_channels)
+                } else {
+                    chunk.samples
+                };
+
+                let mut written = 0;
+                while written < samples.len() {
+                    // Stop pushing if generation changes mid-push.
+                    if chunk.generation != generation.current() {
+                        break;
+                    }
+
+                    // If paused, stop pushing to avoid filling ring buffer unnecessarily.
+                    let state_val = state.load(Ordering::Acquire);
+                    if state_val != PlaybackState::Playing as u8 {
+                        break;
+                    }
+
+                    written += out_prod.push_slice(&samples[written..]);
+                    if written < samples.len() {
+                        thread::sleep(Duration::from_millis(1));
+                    }
                 }
             }
 

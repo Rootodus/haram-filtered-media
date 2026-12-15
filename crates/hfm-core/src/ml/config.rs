@@ -60,7 +60,7 @@ impl SessionConfig {
             .map(|n| n.get())
             .unwrap_or(4);
         // Use half the cores, at least 1, at most 4.
-        let intra = (cores / 2).max(1).min(4);
+        let intra = (cores / 2).clamp(1, 4);
         Self {
             provider: ExecutionProvider::Cpu,
             intra_threads: intra,

@@ -24,8 +24,10 @@ impl EguiOverlay {
         let egui_ctx = Context::default();
 
         // Apply a modern dark theme with custom spacing and font sizes
-        let mut style = egui::Style::default();
-        style.visuals = egui::Visuals::dark();
+        let mut style = egui::Style {
+            visuals: egui::Visuals::dark(),
+            ..Default::default()
+        };
         style.spacing.item_spacing = egui::Vec2::new(8.0, 8.0);
         style.spacing.window_margin = egui::Margin::symmetric(12, 8);
         style.spacing.button_padding = egui::Vec2::new(12.0, 6.0);
