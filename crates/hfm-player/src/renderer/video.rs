@@ -246,9 +246,4 @@ impl VideoRenderer {
         pass.set_vertex_buffer(0, self.vertex_buffer.slice(..));
         pass.draw(0..6, 0..1);
     }
-
-    /// Return a reference to the texture for possible reuse (e.g., for preview).
-    pub fn texture(&self) -> &Texture {
-        &self.texture
-    }
 }
