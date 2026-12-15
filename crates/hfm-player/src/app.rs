@@ -239,8 +239,18 @@ impl App {
             return;
         }
         self.last_seek_time = now;
+
+        let target_ns = {
+            let mut state = self.state.lock();
+            let current = state.current_time_ns as i64;
+            let max_ns = state.total_duration_ns as i64;
+            let target = (current + delta.to_i64()).clamp(0, max_ns) as u64;
+            state.current_time_ns = target;
+            target
+        };
+
         self.sync_state.reset();
-        self.audio_clock.reset();
+        self.audio_clock.seek_to(target_ns);
         if self.has_audio {
             self.buffering.set(true);
             self.audio_clear_requested.store(true, Ordering::SeqCst);

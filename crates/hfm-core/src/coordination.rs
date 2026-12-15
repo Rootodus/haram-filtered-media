@@ -53,10 +53,16 @@ impl AudioClock {
         self.initialized.load(Ordering::Acquire)
     }
 
-    /// Reset the clock after a seek.
+    /// Reset the clock to 0 (used when stopping or returning to setup).
     pub fn reset(&self) {
         self.current_ns.store(0, Ordering::Release);
         self.initialized.store(false, Ordering::Release);
+    }
+
+    /// Set the clock to a seek target and mark it uninitialized until post-seek audio arrives.
+    pub fn seek_to(&self, target_ns: u64) {
+        self.current_ns.store(target_ns, Ordering::SeqCst);
+        self.initialized.store(false, Ordering::SeqCst);
     }
 }
 
