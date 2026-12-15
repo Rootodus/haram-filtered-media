@@ -9,7 +9,6 @@ use hfm_core::media_messages::{ProcessedAudioChunk, RawAudioChunk, RawVideoFrame
 use hfm_core::ml::{DemucsConfig, PeopleSegFilter, spawn_demucs_worker};
 use hfm_core::ml::{ExecutionProvider, SessionConfig};
 use hfm_core::pipeline::{FrameSource, PipelineController, PullOutcome, SeekDelta};
-use parking_lot::Mutex;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
@@ -46,7 +45,7 @@ fn resolve_model_path(filename: &str) -> PathBuf {
     }
 
     // 3. Fallback to development path.
-    
+
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))
         .join("../hfm-core/models")
         .join(filename)
@@ -89,90 +88,71 @@ impl FrameSource for ChannelVideoSource {
     }
 }
 
-pub fn spawn_video_pump(
-    gst_source: Arc<Mutex<GstSource>>,
-    video_tx: Sender<RawVideoFrame>,
-    generation: Arc<SeekGeneration>,
-    running: Arc<AtomicBool>,
-) -> JoinHandle<()> {
-    std::thread::Builder::new()
-        .name("video-pump".to_string())
-        .spawn(move || {
-            while running.load(Ordering::Acquire) {
-                let (maybe_frame, current_gen) = {
-                    let source = gst_source.lock();
-                    let frame = source.try_pull_video_frame(Duration::from_millis(5));
-                    let current_generation = generation.current();
-                    (frame, current_generation)
-                };
-                match maybe_frame {
-                    Some((data, pts_ns)) => {
-                        let msg = RawVideoFrame {
-                            data,
-                            pts_ns,
-                            generation: current_gen,
-                        };
-                        if video_tx.send(msg).is_err() {
-                            break;
-                        }
-                    }
-                    None => {
-                        let source = gst_source.lock();
-                        let eos = source.is_video_eos();
-                        drop(source);
-                        if eos {
-                            println!("[PUMP] video EOS");
-                            break;
-                        }
-                        thread::sleep(Duration::from_millis(1));
-                    }
-                }
-            }
-        })
-        .expect("Failed to spawn video pump")
+enum SourceCommand {
+    Pause,
+    Resume,
+    Seek(SeekDelta),
+    Stop,
 }
 
-pub fn spawn_audio_pump(
-    gst_source: Arc<Mutex<GstSource>>,
+fn spawn_media_pump(
+    mut source: GstSource,
+    cmd_rx: Receiver<SourceCommand>,
+    video_tx: Sender<RawVideoFrame>,
     audio_tx: Sender<RawAudioChunk>,
     generation: Arc<SeekGeneration>,
     running: Arc<AtomicBool>,
 ) -> JoinHandle<()> {
     std::thread::Builder::new()
-        .name("audio-pump".to_string())
+        .name("media-pump".to_string())
         .spawn(move || {
             while running.load(Ordering::Acquire) {
-                let (maybe_chunk, current_gen) = {
-                    let source = gst_source.lock();
-                    let chunk = source.try_pull_audio_frame(Duration::from_millis(5));
-                    let current_generation = generation.current();
-                    (chunk, current_generation)
-                };
-                match maybe_chunk {
-                    Some((samples, pts_ns)) => {
-                        let msg = RawAudioChunk {
-                            samples,
-                            pts_ns,
-                            generation: current_gen,
-                        };
-                        if audio_tx.send(msg).is_err() {
-                            break;
+                while let Ok(cmd) = cmd_rx.try_recv() {
+                    match cmd {
+                        SourceCommand::Pause => {
+                            let _ = source.pause();
                         }
-                    }
-                    None => {
-                        let source = gst_source.lock();
-                        let eos = source.is_audio_eos();
-                        drop(source);
-                        if eos {
-                            println!("[PUMP] audio EOS");
-                            break;
+                        SourceCommand::Resume => {
+                            let _ = source.resume();
                         }
-                        thread::sleep(Duration::from_millis(1));
+                        SourceCommand::Seek(delta) => {
+                            let _ = source.seek(delta.to_i64());
+                        }
+                        SourceCommand::Stop => return,
                     }
+                }
+
+                if let Some((data, pts_ns)) = source.try_pull_video_frame(Duration::from_millis(1))
+                {
+                    let msg = RawVideoFrame {
+                        data,
+                        pts_ns,
+                        generation: generation.current(),
+                    };
+                    if video_tx.send(msg).is_err() {
+                        break;
+                    }
+                }
+
+                if let Some((samples, pts_ns)) =
+                    source.try_pull_audio_frame(Duration::from_millis(1))
+                {
+                    let msg = RawAudioChunk {
+                        samples,
+                        pts_ns,
+                        generation: generation.current(),
+                    };
+                    if audio_tx.send(msg).is_err() {
+                        break;
+                    }
+                }
+
+                if source.is_video_eos() && source.is_audio_eos() {
+                    thread::sleep(Duration::from_millis(10));
                 }
             }
         })
-        .expect("Failed to spawn audio pump")
+        .expect("Failed to spawn media pump")
 }
 
 /// Audio passthrough: converts raw audio chunks to processed chunks without modification.
@@ -203,10 +183,9 @@ pub fn spawn_audio_passthrough(
 
 /// Manages the entire media pipeline.
 pub struct PipelineManager {
-    gst_source: Option<Arc<Mutex<GstSource>>>,
+    source_cmd_tx: Option<Sender<SourceCommand>>,
+    media_pump: Option<thread::JoinHandle<()>>,
     pipeline: Option<PipelineController>,
-    video_pump: Option<thread::JoinHandle<()>>,
-    audio_pump: Option<thread::JoinHandle<()>>,
     audio_processor: Option<thread::JoinHandle<()>>,
     audio_output: Option<thread::JoinHandle<()>>,
     pub has_audio: bool,
@@ -230,10 +209,9 @@ impl PipelineManager {
         state: Arc<AtomicU8>,
     ) -> Self {
         Self {
-            gst_source: None,
+            source_cmd_tx: None,
+            media_pump: None,
             pipeline: None,
-            video_pump: None,
-            audio_pump: None,
             audio_processor: None,
             audio_output: None,
             has_audio: false,
@@ -344,10 +322,10 @@ impl PipelineManager {
 
     /// Stops all running pipeline threads, joins handles, and resets audio clocks.
     pub fn stop(&mut self) {
-        // 1. Signal pump threads to stop spinning on try_pull / empty sleep loops
+        // Signal pump threads to stop spinning on try_pull / empty sleep loops
         self.pump_running.store(false, Ordering::Release);
 
-        // 2. Shutdown the pipeline controller first
+        // Shutdown the pipeline controller first
         if let Some(mut controller) = self.pipeline.take() {
             controller.shutdown();
         }
@@ -355,14 +333,11 @@ impl PipelineManager {
         self.state
             .store(PlaybackState::Stopped.into(), Ordering::Release);
 
-        // 3. Drop GStreamer source handle
-        self.gst_source = None;
-
-        // 4. Safely join all pump, processing, and output worker threads
-        if let Some(handle) = self.video_pump.take() {
-            let _ = handle.join();
+        // Safely join all pump, processing, and output worker threads
+        if let Some(tx) = self.source_cmd_tx.take() {
+            let _ = tx.send(SourceCommand::Stop);
         }
-        if let Some(handle) = self.audio_pump.take() {
+        if let Some(handle) = self.media_pump.take() {
             let _ = handle.join();
         }
         if let Some(handle) = self.audio_processor.take() {
@@ -378,8 +353,6 @@ impl PipelineManager {
         self.audio_clear_requested.store(true, Ordering::SeqCst);
     }
 
-    /// Restart the pipeline with the given parameters.
-    /// Returns the media duration in nanoseconds.
     pub fn restart(
         &mut self,
         video_path: PathBuf,
@@ -392,37 +365,36 @@ impl PipelineManager {
 
         self.state
             .store(PlaybackState::Paused.into(), Ordering::Release);
-
-        // Re-enable pump running flag for the new pipeline run
         self.pump_running.store(true, Ordering::Release);
 
-        // Build GStreamer source
-        let gst_source = Arc::new(Mutex::new(
-            GstSource::new(&video_path.to_string_lossy())
-                .map_err(|e| format!("Failed to create GStreamer source: {}", e))?,
-        ));
-        self.gst_source = Some(gst_source.clone());
+        // 1. Create GstSource and query duration BEFORE moving it into media-pump
+        let source = GstSource::new(&video_path.to_string_lossy())
+            .map_err(|e| format!("Failed to create GStreamer source: {}", e))?;
+        let duration = source.duration_ns().unwrap_or(0);
 
-        // Video pump
+        // 2. Spawn single-owner media-pump thread
         let (video_tx, video_rx) = bounded(4);
-        let video_pump = spawn_video_pump(
-            gst_source.clone(),
+        let (raw_audio_tx, raw_audio_rx) = bounded(128);
+        let (source_cmd_tx, source_cmd_rx) = bounded(32);
+
+        self.media_pump = Some(spawn_media_pump(
+            source,
+            source_cmd_rx,
             video_tx,
+            raw_audio_tx,
             self.generation.clone(),
             self.pump_running.clone(),
-        );
-        self.video_pump = Some(video_pump);
+        ));
+        self.source_cmd_tx = Some(source_cmd_tx);
 
+        // 3. Video pipeline
         let video_source = ChannelVideoSource {
             rx: video_rx,
             generation: self.generation.clone(),
         };
-
-        // Load video model – resolve path (dev or dist)
         let video_model_path = resolve_model_path("human_segmentation_pphumanseg_2023mar.onnx");
-        let video_model_path = video_model_path.to_string_lossy().to_string();
         let video_config = self.build_video_config(video_backend);
-        let model = PeopleSegFilter::new(&video_model_path, Some(video_config))
+        let model = PeopleSegFilter::new(&video_model_path.to_string_lossy(), Some(video_config))
             .map_err(|e| format!("Failed to load video model: {}", e))?;
 
         let mut pipeline = PipelineController::new(
@@ -434,82 +406,36 @@ impl PipelineManager {
         );
         pipeline.start();
         self.pipeline = Some(pipeline);
-        // Start in Playing state (immediate playback after Confirm)
         self.state
             .store(PlaybackState::Playing.into(), Ordering::Release);
 
-        // Audio handling
-        if audio_enabled {
+        // 4. Audio pipeline (Demucs ML or passthrough)
+        let (processed_audio_tx, processed_audio_rx) = bounded(128);
+        self.audio_processor = Some(if audio_enabled {
             let audio_config = self.build_audio_config(audio_backend);
-
-            let (raw_audio_tx, raw_audio_rx) = bounded(128);
-            let audio_pump = spawn_audio_pump(
-                gst_source.clone(),
-                raw_audio_tx,
-                self.generation.clone(),
-                self.pump_running.clone(),
-            );
-            self.audio_pump = Some(audio_pump);
-
-            let (processed_audio_tx, processed_audio_rx) = bounded(128);
-            let audio_processor = spawn_demucs_worker(
+            spawn_demucs_worker(
                 audio_config,
                 raw_audio_rx,
                 processed_audio_tx,
                 self.generation.clone(),
-            );
-            self.audio_processor = Some(audio_processor);
-
-            let audio_output = spawn_audio_output(
-                processed_audio_rx,
-                self.audio_clock.clone(),
-                self.buffering.clone(),
-                self.generation.clone(),
-                self.audio_clear_requested.clone(),
-                SAMPLE_RATE,
-                CHANNELS,
-                self.volume_atomic.clone(),
-                self.state.clone(),
-            );
-            self.audio_output = Some(audio_output);
-            self.has_audio = true;
-
-            if !audio_enabled || !self.has_audio {
-                self.buffering.set(false);
-            }
+            )
         } else {
-            // Audio disabled: passthrough raw audio to output.
-            let (raw_audio_tx, raw_audio_rx) = bounded(128);
-            let audio_pump = spawn_audio_pump(
-                gst_source.clone(),
-                raw_audio_tx,
-                self.generation.clone(),
-                self.pump_running.clone(),
-            );
-            self.audio_pump = Some(audio_pump);
+            spawn_audio_passthrough(raw_audio_rx, processed_audio_tx, self.generation.clone())
+        });
 
-            let (processed_audio_tx, processed_audio_rx) = bounded(128);
-            let passthrough =
-                spawn_audio_passthrough(raw_audio_rx, processed_audio_tx, self.generation.clone());
-            self.audio_processor = Some(passthrough);
+        self.audio_output = Some(spawn_audio_output(
+            processed_audio_rx,
+            self.audio_clock.clone(),
+            self.buffering.clone(),
+            self.generation.clone(),
+            self.audio_clear_requested.clone(),
+            SAMPLE_RATE,
+            CHANNELS,
+            self.volume_atomic.clone(),
+            self.state.clone(),
+        ));
+        self.has_audio = true;
 
-            let audio_output = spawn_audio_output(
-                processed_audio_rx,
-                self.audio_clock.clone(),
-                self.buffering.clone(),
-                self.generation.clone(),
-                self.audio_clear_requested.clone(),
-                SAMPLE_RATE,
-                CHANNELS,
-                self.volume_atomic.clone(),
-                self.state.clone(),
-            );
-            self.audio_output = Some(audio_output);
-            self.has_audio = true; // we have audio, but unprocessed
-        }
-
-        // Query duration
-        let duration = gst_source.lock().duration_ns().unwrap_or(0);
         Ok(duration)
     }
 
@@ -517,38 +443,34 @@ impl PipelineManager {
     pub fn pause_playback(&mut self) -> Result<(), String> {
         self.state
             .store(PlaybackState::Paused.into(), Ordering::Release);
-        if let Some(source) = &self.gst_source {
-            let source = source.lock();
-            source.pause().map_err(|e| format!("Pause failed: {}", e))
-        } else {
-            Err("No GStreamer source".to_string())
-        }
+        self.source_cmd_tx
+            .as_ref()
+            .ok_or_else(|| "No media source".to_string())?
+            .send(SourceCommand::Pause)
+            .map_err(|e| format!("Pause failed: {}", e))
     }
 
     /// Resume playback.
     pub fn resume_playback(&mut self) -> Result<(), String> {
         self.state
             .store(PlaybackState::Playing.into(), Ordering::Release);
-        if let Some(source) = &self.gst_source {
-            let source = source.lock();
-            source.resume().map_err(|e| format!("Resume failed: {}", e))
-        } else {
-            Err("No GStreamer source".to_string())
-        }
+        self.source_cmd_tx
+            .as_ref()
+            .ok_or_else(|| "No media source".to_string())?
+            .send(SourceCommand::Resume)
+            .map_err(|e| format!("Resume failed: {}", e))
     }
 
-    /// Send a seek command to the pipeline.
+    /// Flush buffers, bump generation, and send a seek command to the media pump.
     pub fn seek(&mut self, delta: SeekDelta) -> Result<(), String> {
         if let Some(pipeline) = self.pipeline.as_ref() {
             pipeline.flush_for_seek();
         }
-        if let Some(source) = self.gst_source.as_ref() {
-            let mut source = source.lock();
-            source
-                .seek(delta.to_i64())
-                .map_err(|e| format!("GStreamer seek failed: {}", e))?;
-        }
-        Ok(())
+        self.source_cmd_tx
+            .as_ref()
+            .ok_or_else(|| "No media source".to_string())?
+            .send(SourceCommand::Seek(delta))
+            .map_err(|e| format!("Seek failed: {}", e))
     }
 
     /// Get the next video frame PTS (without popping).
