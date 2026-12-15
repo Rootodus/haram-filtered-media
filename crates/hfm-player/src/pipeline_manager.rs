@@ -3,6 +3,7 @@
 use crate::audio_output::spawn_audio_output;
 use crate::config::*;
 use crate::gst_source::GstSource;
+use crate::media_source::MediaSource;
 use crossbeam_channel::{Receiver, Sender, bounded};
 use hfm_core::coordination::{AudioClock, BufferingFlag, PlaybackState, SeekGeneration};
 use hfm_core::media_messages::{ProcessedAudioChunk, RawAudioChunk, RawVideoFrame};
@@ -88,7 +89,7 @@ enum SourceCommand {
 }
 
 fn spawn_media_pump(
-    mut source: GstSource,
+    mut source: Box<dyn MediaSource>,
     cmd_rx: Receiver<SourceCommand>,
     video_tx: Sender<RawVideoFrame>,
     audio_tx: Sender<RawAudioChunk>,
@@ -370,10 +371,13 @@ impl PipelineManager {
             .store(PlaybackState::Paused.into(), Ordering::Release);
         self.pump_running.store(true, Ordering::Release);
 
-        // 1. Create GstSource and query duration BEFORE moving it into media-pump
-        let source = GstSource::new(&video_path.to_string_lossy())
-            .map_err(|e| format!("Failed to create GStreamer source: {}", e))?;
+        // 1. Create media source and query duration + audio presence BEFORE moving it into media-pump
+        let source: Box<dyn MediaSource> = Box::new(
+            GstSource::new(&video_path.to_string_lossy())
+                .map_err(|e| format!("Failed to create GStreamer source: {}", e))?,
+        );
         let duration = source.duration_ns().unwrap_or(0);
+        let has_audio = source.has_audio();
 
         // 2. Spawn single-owner media-pump thread
         let (video_tx, video_rx) = bounded(4);
@@ -444,7 +448,7 @@ impl PipelineManager {
             self.volume_atomic.clone(),
             self.state.clone(),
         ));
-        self.has_audio = true;
+        self.has_audio = has_audio;
 
         Ok(duration)
     }

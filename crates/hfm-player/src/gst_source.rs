@@ -11,6 +11,7 @@
 //!
 //! It only produces raw data packages and performs seeks.
 
+use crate::media_source::MediaSource;
 use gst::glib::ControlFlow;
 use gst::{ClockTime, SeekFlags};
 use gstreamer as gst;
@@ -246,6 +247,44 @@ impl GstSource {
         self.pipeline
             .query_duration::<gst::ClockTime>()
             .map(|c| c.nseconds())
+    }
+}
+
+impl MediaSource for GstSource {
+    fn duration_ns(&self) -> Option<u64> {
+        GstSource::duration_ns(self)
+    }
+
+    fn has_audio(&self) -> bool {
+        true
+    }
+
+    fn try_pull_video_frame(&mut self, timeout: Duration) -> Option<(Vec<u8>, u64)> {
+        GstSource::try_pull_video_frame(self, timeout)
+    }
+
+    fn try_pull_audio_frame(&mut self, timeout: Duration) -> Option<(Vec<f32>, u64)> {
+        GstSource::try_pull_audio_frame(self, timeout)
+    }
+
+    fn is_video_eos(&self) -> bool {
+        GstSource::is_video_eos(self)
+    }
+
+    fn is_audio_eos(&self) -> bool {
+        GstSource::is_audio_eos(self)
+    }
+
+    fn seek(&mut self, delta_ns: i64) -> Result<(), String> {
+        GstSource::seek(self, delta_ns)
+    }
+
+    fn pause(&mut self) -> Result<(), String> {
+        GstSource::pause(self)
+    }
+
+    fn resume(&mut self) -> Result<(), String> {
+        GstSource::resume(self)
     }
 }
 
