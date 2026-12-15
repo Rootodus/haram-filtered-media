@@ -16,7 +16,7 @@ use std::time::Duration;
 pub const WIDTH: u32 = 960;
 pub const HEIGHT: u32 = 540;
 pub const VIDEO_SLOT_SIZE: usize = (WIDTH * HEIGHT * 4) as usize;
-pub const N_V: usize = 128;
+pub const N_V: usize = 32;
 
 /// A source of video frames.
 pub trait FrameSource: Send + Sync {

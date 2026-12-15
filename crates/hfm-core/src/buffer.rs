@@ -152,8 +152,7 @@ impl MediaBuffer {
 
 impl Default for MediaBuffer {
     fn default() -> Self {
-        /// Default frame capacity (~5 seconds at 30 fps + 2 spare slots).
-        const DEFAULT_VIDEO_CAPACITY: usize = 152;
+        const DEFAULT_VIDEO_CAPACITY: usize = 24;
         Self::new(DEFAULT_VIDEO_CAPACITY)
     }
 }

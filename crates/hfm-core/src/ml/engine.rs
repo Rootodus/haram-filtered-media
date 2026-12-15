@@ -24,6 +24,9 @@ pub fn build_session(path: &str, config: SessionConfig) -> Result<Session> {
     builder = builder
         .with_inter_threads(config.inter_threads)
         .map_err(|e| anyhow!("Failed to set inter threads: {}", e))?;
+    builder = builder
+        .with_memory_pattern(false)
+        .map_err(|e| anyhow!("Failed to set memory pattern: {}", e))?;
 
     if config.disable_cpu_fallback {
         builder = builder
@@ -35,7 +38,9 @@ pub fn build_session(path: &str, config: SessionConfig) -> Result<Session> {
     match config.provider {
         ExecutionProvider::Cpu => {
             builder = builder
-                .with_execution_providers([ort::ep::CPU::default().build()])
+                .with_execution_providers([ort::ep::CPU::default()
+                    .with_arena_allocator(false)
+                    .build()])
                 .map_err(|e| anyhow!("Failed to set CPU provider: {}", e))?;
         }
         ExecutionProvider::DirectML => {
