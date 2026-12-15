@@ -6,7 +6,6 @@ pub mod ml;
 pub mod pipeline;
 
 pub(crate) mod buffer;
-pub(crate) mod detection;
 pub(crate) mod memory;
 
 pub use buffer::VideoFrame;

@@ -43,6 +43,8 @@ pub const QUAD_VERTICES: [Vertex; 6] = [
     },
 ];
 
+/// Kept alive on `VideoRenderer` to own GPU resources for the renderer's lifetime.
+#[allow(dead_code)]
 /// Holds all resources for video texture and quad rendering.
 pub struct VideoRenderer {
     texture: Texture,

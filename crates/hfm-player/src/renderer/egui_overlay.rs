@@ -156,6 +156,8 @@ impl EguiOverlay {
             .render(pass, clipped_primitives, screen_descriptor);
     }
 
+    /// Reserved helper for potentially future direct egui context queries.
+    #[allow(dead_code)]
     /// Access to the egui context for any additional operations.
     pub fn egui_ctx(&self) -> &egui::Context {
         self.egui_state.egui_ctx()

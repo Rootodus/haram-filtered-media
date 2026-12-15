@@ -18,9 +18,11 @@ pub enum Backend {
 pub struct Volume(u8);
 
 impl Volume {
+    #[allow(dead_code)]
     pub const MIN: u8 = 0;
     pub const MAX: u8 = 100;
 
+    #[allow(dead_code)]
     pub fn new(value: u8) -> Self {
         Self(value.clamp(Self::MIN, Self::MAX))
     }
@@ -70,6 +72,9 @@ pub struct AppState {
 
     // Log panel
     pub log_lines: Vec<String>,
+
+    /// Reserved for potentially future collapsible log drawer in the UI.
+    #[allow(dead_code)]
     pub show_logs: bool,
 
     // UI mode
@@ -82,14 +87,12 @@ pub struct AppState {
     pub is_loading: bool,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[derive(Default)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum AppMode {
     #[default]
     Setup,
     Playback,
 }
-
 
 impl AppState {
     /// Returns true if a video file is loaded.

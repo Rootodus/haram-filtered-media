@@ -4,6 +4,8 @@ use crossbeam_channel::Sender;
 use hfm_core::pipeline::SeekDelta;
 use std::path::PathBuf;
 
+/// Reserved variants (`Toggle*`, `Change*Backend`) for potentially future live-session controls.
+#[allow(dead_code)]
 /// Commands that the UI can send to the main thread.
 #[derive(Debug, Clone)]
 pub enum GuiCommand {
