@@ -76,7 +76,7 @@ pub struct PipelineController {
 impl PipelineController {
     pub fn new(
         source: Box<dyn FrameSource>,
-        model: PeopleSegFilter,
+        model: Option<PeopleSegFilter>,
         generation: Arc<SeekGeneration>,
         filter_enabled: bool,
         playback_state: Arc<AtomicU8>,
@@ -89,7 +89,7 @@ impl PipelineController {
 
         PipelineController {
             source: Some(source),
-            model: Some(Arc::new(model)),
+            model: model.map(Arc::new),
             buffer: buffer.clone(),
             slot_pool: Some(pool),
             ml_tx: Some(ml_tx),
@@ -146,7 +146,7 @@ impl PipelineController {
 
     pub fn start(&mut self) {
         let source = self.source.take().expect("Controller already started");
-        let model = self.model.take().expect("Controller already started");
+        let model = self.model.take();
         let buffer = self.buffer.clone();
         let slot_pool = self.slot_pool.clone().expect("Controller already started");
         let ml_tx = self.ml_tx.take().expect("Controller already started");
@@ -203,7 +203,7 @@ impl PipelineController {
     fn ml_thread(
         ml_rx: Receiver<PackedIndex>,
         slot_pool: Arc<SlotPool<VIDEO_SLOT_SIZE>>,
-        model: Arc<PeopleSegFilter>,
+        model: Option<Arc<PeopleSegFilter>>,
         buffer: Arc<MediaBuffer>,
         filter_enabled: bool,
         running: Arc<AtomicBool>,
@@ -217,7 +217,9 @@ impl PipelineController {
                         continue;
                     }
                     slot_pool.with_payload_mut(packed, |payload| {
-                        if filter_enabled && let Err(e) = model.filter_frame(payload, WIDTH, HEIGHT)
+                        if filter_enabled
+                            && let Some(ref m) = model
+                            && let Err(e) = m.filter_frame(payload, WIDTH, HEIGHT)
                         {
                             eprintln!("[ML] filter_frame failed: {e}");
                         }

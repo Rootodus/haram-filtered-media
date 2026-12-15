@@ -396,8 +396,16 @@ impl PipelineManager {
         };
         let video_model_path = resolve_model_path("human_segmentation_pphumanseg_2023mar.onnx");
         let video_config = self.build_video_config(video_backend);
-        let model = PeopleSegFilter::new(&video_model_path.to_string_lossy(), Some(video_config))
-            .map_err(|e| format!("Failed to load video model: {}", e))?;
+        let model = if filter_enabled {
+            let video_model_path = resolve_model_path("human_segmentation_pphumanseg_2023mar.onnx");
+            let video_config = self.build_video_config(video_backend);
+            Some(
+                PeopleSegFilter::new(&video_model_path.to_string_lossy(), Some(video_config))
+                    .map_err(|e| format!("Failed to load video model: {}", e))?,
+            )
+        } else {
+            None
+        };
 
         let mut pipeline = PipelineController::new(
             Box::new(video_source),
