@@ -93,6 +93,7 @@ fn spawn_media_pump(
     video_tx: Sender<RawVideoFrame>,
     audio_tx: Sender<RawAudioChunk>,
     generation: Arc<SeekGeneration>,
+    state: Arc<AtomicU8>,
     running: Arc<AtomicBool>,
 ) -> JoinHandle<()> {
     std::thread::Builder::new()
@@ -108,7 +109,15 @@ fn spawn_media_pump(
                             let _ = source.resume();
                         }
                         SourceCommand::Seek(delta) => {
+                            let is_playing =
+                                state.load(Ordering::Acquire) == PlaybackState::Playing as u8;
+                            if is_playing {
+                                let _ = source.pause();
+                            }
                             let _ = source.seek(delta.to_i64());
+                            if is_playing {
+                                let _ = source.resume();
+                            }
                         }
                         SourceCommand::Stop => return,
                     }
@@ -375,6 +384,7 @@ impl PipelineManager {
             video_tx,
             raw_audio_tx,
             self.generation.clone(),
+            self.state.clone(),
             self.pump_running.clone(),
         ));
         self.source_cmd_tx = Some(source_cmd_tx);

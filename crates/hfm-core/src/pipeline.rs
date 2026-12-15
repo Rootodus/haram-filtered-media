@@ -70,6 +70,7 @@ pub struct PipelineController {
     generation: Arc<SeekGeneration>,
     filter_enabled: bool,
     playback_state: Arc<AtomicU8>,
+    preview_needed: Arc<AtomicBool>,
 }
 
 impl PipelineController {
@@ -101,6 +102,7 @@ impl PipelineController {
             running,
             filter_enabled,
             playback_state,
+            preview_needed: Arc::new(AtomicBool::new(false)),
         }
     }
 
@@ -130,6 +132,9 @@ impl PipelineController {
             for frame in discarded {
                 pool.discard_slot(frame.slot);
             }
+        }
+        if self.playback_state.load(Ordering::Acquire) == PlaybackState::Paused as u8 {
+            self.preview_needed.store(true, Ordering::Release);
         }
         new_gen
     }
@@ -171,8 +176,8 @@ impl PipelineController {
 
         let controller_slot_pool = slot_pool.clone();
         let controller_ml_tx = ml_tx.clone();
-        let controller_generation = self.generation.clone();
         let controller_playback_state = self.playback_state.clone();
+        let preview_needed = self.preview_needed.clone();
 
         let controller_handle = std::thread::Builder::new()
             .name("controller".to_string())
@@ -180,7 +185,7 @@ impl PipelineController {
                 Self::run_loop(
                     source,
                     buffer,
-                    controller_generation,
+                    preview_needed,
                     controller_playback_state,
                     controller_slot_pool,
                     controller_ml_tx,
@@ -293,7 +298,7 @@ impl PipelineController {
     fn run_loop(
         mut source: Box<dyn FrameSource>,
         buffer: Arc<MediaBuffer>,
-        _generation: Arc<SeekGeneration>,
+        preview_needed: Arc<AtomicBool>,
         playback_state: Arc<AtomicU8>,
         slot_pool: Arc<SlotPool<VIDEO_SLOT_SIZE>>,
         ml_tx: Sender<PackedIndex>,
@@ -307,7 +312,11 @@ impl PipelineController {
                 break;
             }
             let state_val = playback_state.load(Ordering::Acquire);
-            if state_val != PlaybackState::Playing as u8 {
+            let is_playing = state_val == PlaybackState::Playing as u8;
+            let want_preview =
+                state_val == PlaybackState::Paused as u8 && preview_needed.load(Ordering::Acquire);
+
+            if !is_playing && !want_preview {
                 thread::sleep(Duration::from_millis(10));
                 continue;
             }
@@ -315,6 +324,9 @@ impl PipelineController {
                 PullOutcome::Frame(rgba, pts_ns) => {
                     let epoch = buffer.current_seek_epoch();
                     Self::enqueue_frame(rgba, pts_ns, epoch, &slot_pool, &ml_tx, &running);
+                    if want_preview {
+                        preview_needed.store(false, Ordering::Release);
+                    }
                 }
                 PullOutcome::Eos => break,
                 PullOutcome::Empty => {}
