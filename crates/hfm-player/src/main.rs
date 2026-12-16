@@ -9,6 +9,7 @@ mod config;
 mod gst_source;
 mod gui;
 mod media_source;
+mod oxide_source;
 mod pipeline_manager;
 mod pts_offset;
 mod renderer;

@@ -4,6 +4,7 @@ use crate::audio_output::spawn_audio_output;
 use crate::config::*;
 use crate::gst_source::GstSource;
 use crate::media_source::MediaSource;
+use crate::oxide_source::OxideSource;
 use crossbeam_channel::{Receiver, Sender, bounded};
 use hfm_core::coordination::{AudioClock, BufferingFlag, PlaybackState, SeekGeneration};
 use hfm_core::media_messages::{ProcessedAudioChunk, RawAudioChunk, RawVideoFrame};
@@ -372,9 +373,10 @@ impl PipelineManager {
         self.pump_running.store(true, Ordering::Release);
 
         // 1. Create media source and query duration + audio presence BEFORE moving it into media-pump
+        let path_str = video_path.to_string_lossy();
         let source: Box<dyn MediaSource> = Box::new(
-            GstSource::new(&video_path.to_string_lossy())
-                .map_err(|e| format!("Failed to create GStreamer source: {}", e))?,
+            OxideSource::new(&path_str)
+                .map_err(|e| format!("Failed to create OxideAV source: {}", e))?,
         );
         let duration = source.duration_ns().unwrap_or(0);
         let has_audio = source.has_audio();
