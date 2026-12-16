@@ -355,8 +355,36 @@ impl MediaSource for OxideSource {
         self.audio.is_none() || (self.eos && self.audio_out.is_empty())
     }
 
-    fn seek(&mut self, _delta_ns: i64) -> Result<(), String> {
-        Err("OxideSource seek not implemented yet".to_string())
+    fn seek(&mut self, delta_ns: i64) -> Result<(), String> {
+        let max_ns = self.duration_ns.unwrap_or(u64::MAX) as i64;
+        let target_ns = (self.last_pts_ns as i64 + delta_ns).clamp(0, max_ns) as u64;
+        let target_pts = TimeBase::NANOS.rescale(target_ns as i64, self.video_tb);
+
+        let landed_pts = self
+            .dmx
+            .seek_to(self.video_idx, target_pts)
+            .map_err(|e| format!("OxideAV seek failed: {:?}", e))?;
+
+        let landed_ns = self.video_tb.rescale(landed_pts, TimeBase::NANOS).max(0) as u64;
+
+        self.video_out.clear();
+        self.audio_out.clear();
+        self.eos = false;
+        self.last_pts_ns = landed_ns;
+
+        self.video_dec
+            .reset()
+            .map_err(|e| format!("Video decoder reset failed: {:?}", e))?;
+
+        if let Some(audio) = self.audio.as_mut() {
+            audio.last_pts_ns = landed_ns;
+            audio
+                .dec
+                .reset()
+                .map_err(|e| format!("Audio decoder reset failed: {:?}", e))?;
+        }
+
+        Ok(())
     }
 
     fn pause(&mut self) -> Result<(), String> {
