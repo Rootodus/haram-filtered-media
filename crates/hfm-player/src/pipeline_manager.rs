@@ -125,27 +125,32 @@ fn spawn_media_pump(
                     }
                 }
 
-                if !video_tx.is_full()
-                    && let Some((data, pts_ns)) =
+                if !video_tx.is_full() {
+                    let pull_gen = generation.current();
+                    if let Some((data, pts_ns)) =
                         source.try_pull_video_frame(Duration::from_millis(1))
-                {
-                    let msg = RawVideoFrame {
-                        data,
-                        pts_ns,
-                        generation: generation.current(),
-                    };
-                    if video_tx.send(msg).is_err() {
-                        break;
+                        && generation.current() == pull_gen
+                    {
+                        let msg = RawVideoFrame {
+                            data,
+                            pts_ns,
+                            generation: pull_gen,
+                        };
+                        if video_tx.send(msg).is_err() {
+                            break;
+                        }
                     }
                 }
 
+                let pull_gen = generation.current();
                 if let Some((samples, pts_ns)) =
                     source.try_pull_audio_frame(Duration::from_millis(1))
+                    && generation.current() == pull_gen
                 {
                     let msg = RawAudioChunk {
                         samples,
                         pts_ns,
-                        generation: generation.current(),
+                        generation: pull_gen,
                     };
                     if audio_tx.send(msg).is_err() {
                         break;

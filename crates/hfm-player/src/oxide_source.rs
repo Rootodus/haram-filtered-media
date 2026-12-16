@@ -107,6 +107,12 @@ impl OxideSource {
                         .pts
                         .map(|pts| self.video_tb.rescale(pts, TimeBase::NANOS).max(0) as u64)
                         .unwrap_or(self.last_pts_ns);
+
+                    // Drop out-of-order B-frames emitted right after a seek/reset so
+                    // downstream MediaBuffer always receives strictly monotonic PTS.
+                    if pts_ns < self.last_pts_ns {
+                        continue;
+                    }
                     self.last_pts_ns = pts_ns;
 
                     let rgba = video_frame_to_rgba(&vf, self.video_dec.stream_params())?;
@@ -357,15 +363,25 @@ impl MediaSource for OxideSource {
 
     fn seek(&mut self, delta_ns: i64) -> Result<(), String> {
         let max_ns = self.duration_ns.unwrap_or(u64::MAX) as i64;
-        let target_ns = (self.last_pts_ns as i64 + delta_ns).clamp(0, max_ns) as u64;
+        let mut target_ns = (self.last_pts_ns as i64 + delta_ns).clamp(0, max_ns) as u64;
         let target_pts = TimeBase::NANOS.rescale(target_ns as i64, self.video_tb);
 
-        let landed_pts = self
+        let mut landed_pts = self
             .dmx
             .seek_to(self.video_idx, target_pts)
             .map_err(|e| format!("OxideAV seek failed: {:?}", e))?;
+        let mut landed_ns = self.video_tb.rescale(landed_pts, TimeBase::NANOS).max(0) as u64;
 
-        let landed_ns = self.video_tb.rescale(landed_pts, TimeBase::NANOS).max(0) as u64;
+        // If a forward seek landed at or before our current position due to a wide keyframe gap,
+        // nudge forward by another step so we advance to the next keyframe.
+        if delta_ns > 0 && landed_ns <= self.last_pts_ns && (target_ns as i64) < max_ns {
+            target_ns = (target_ns as i64 + delta_ns).clamp(0, max_ns) as u64;
+            let retry_pts = TimeBase::NANOS.rescale(target_ns as i64, self.video_tb);
+            if let Ok(pts) = self.dmx.seek_to(self.video_idx, retry_pts) {
+                landed_pts = pts;
+                landed_ns = self.video_tb.rescale(landed_pts, TimeBase::NANOS).max(0) as u64;
+            }
+        }
 
         self.video_out.clear();
         self.audio_out.clear();
