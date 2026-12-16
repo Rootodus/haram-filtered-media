@@ -19,7 +19,12 @@ use hfm_core::coordination::PlaybackState;
 const SPSC_CAPACITY: usize = 1_048_576; // ~12 s of stereo float
 
 /// Very simple linear resampler for interleaved audio.
-fn resample_interleaved(input: &[f32], src_rate: u32, dst_rate: u32, channels: usize) -> Vec<f32> {
+pub(crate) fn resample_interleaved(
+    input: &[f32],
+    src_rate: u32,
+    dst_rate: u32,
+    channels: usize,
+) -> Vec<f32> {
     if src_rate == dst_rate || input.is_empty() {
         return input.to_vec();
     }

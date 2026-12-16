@@ -1,11 +1,13 @@
 //! Pure-Rust media source adapter powered by OxideAV.
 
+use crate::audio_output::resample_interleaved;
+use crate::config::{CHANNELS, SAMPLE_RATE};
 use crate::media_source::MediaSource;
 use hfm_core::pipeline::{HEIGHT, WIDTH};
 use oxideav::StreamDecoder;
 use oxideav::core::{
-    CodecParameters, Demuxer, Error, Frame, MediaType, PixelFormat, RuntimeContext, TimeBase,
-    VideoFrame,
+    AudioFrame, CodecParameters, Demuxer, Error, Frame, MediaType, PixelFormat, RuntimeContext,
+    SampleFormat, TimeBase, VideoFrame,
 };
 use oxideav_pixfmt::{ConvertOptions, FrameInfo};
 use std::collections::VecDeque;
@@ -13,12 +15,21 @@ use std::fs::File;
 use std::path::Path;
 use std::time::Duration;
 
+struct AudioTrack {
+    idx: u32,
+    tb: TimeBase,
+    dec: StreamDecoder,
+    last_pts_ns: u64,
+}
+
 pub struct OxideSource {
     dmx: Box<dyn Demuxer>,
     video_idx: u32,
     video_tb: TimeBase,
     video_dec: StreamDecoder,
     video_out: VecDeque<(Vec<u8>, u64)>,
+    audio: Option<AudioTrack>,
+    audio_out: VecDeque<(Vec<f32>, u64)>,
     eos: bool,
     duration_ns: Option<u64>,
     last_pts_ns: u64,
@@ -52,6 +63,24 @@ impl OxideSource {
         let video_dec = StreamDecoder::open(&ctx, &video_stream.params)
             .map_err(|e| format!("Failed to open video decoder: {:?}", e))?;
 
+        let audio = if let Some(audio_stream) = dmx
+            .streams()
+            .iter()
+            .find(|s| s.params.media_type == MediaType::Audio)
+            .cloned()
+        {
+            let audio_dec = StreamDecoder::open(&ctx, &audio_stream.params)
+                .map_err(|e| format!("Failed to open audio decoder: {:?}", e))?;
+            Some(AudioTrack {
+                idx: audio_stream.index,
+                tb: audio_stream.time_base,
+                dec: audio_dec,
+                last_pts_ns: 0,
+            })
+        } else {
+            None
+        };
+
         let duration_ns = dmx
             .duration_micros()
             .map(|us| (us.max(0) as u64).saturating_mul(1_000));
@@ -62,6 +91,8 @@ impl OxideSource {
             video_tb: video_stream.time_base,
             video_dec,
             video_out: VecDeque::with_capacity(8),
+            audio,
+            audio_out: VecDeque::with_capacity(16),
             eos: false,
             duration_ns,
             last_pts_ns: 0,
@@ -89,6 +120,32 @@ impl OxideSource {
         Ok(())
     }
 
+    fn drain_audio_frames(&mut self) -> Result<(), String> {
+        let Some(audio) = self.audio.as_mut() else {
+            return Ok(());
+        };
+        loop {
+            match audio.dec.receive_frame() {
+                Ok(Frame::Audio(frame)) => {
+                    let pts_ns = frame
+                        .pts
+                        .map(|pts| audio.tb.rescale(pts, TimeBase::NANOS).max(0) as u64)
+                        .unwrap_or(audio.last_pts_ns);
+                    audio.last_pts_ns = pts_ns;
+
+                    let samples = audio_frame_to_stereo_f32(&frame, audio.dec.stream_params())?;
+                    if !samples.is_empty() {
+                        self.audio_out.push_back((samples, pts_ns));
+                    }
+                }
+                Ok(_) => {}
+                Err(Error::NeedMore) | Err(Error::Eof) => break,
+                Err(e) => return Err(format!("Audio decode error: {:?}", e)),
+            }
+        }
+        Ok(())
+    }
+
     fn pump_step(&mut self) -> Result<(), String> {
         match self.dmx.next_packet() {
             Ok(pkt) => {
@@ -97,11 +154,27 @@ impl OxideSource {
                         .send_packet(&pkt)
                         .map_err(|e| format!("send_packet failed: {:?}", e))?;
                     self.drain_video_frames()?;
+                } else if self
+                    .audio
+                    .as_ref()
+                    .is_some_and(|a| a.idx == pkt.stream_index)
+                {
+                    if let Some(audio) = self.audio.as_mut() {
+                        audio
+                            .dec
+                            .send_packet(&pkt)
+                            .map_err(|e| format!("audio send_packet failed: {:?}", e))?;
+                    }
+                    self.drain_audio_frames()?;
                 }
             }
             Err(Error::Eof) => {
                 let _ = self.video_dec.flush();
                 let _ = self.drain_video_frames();
+                if let Some(audio) = self.audio.as_mut() {
+                    let _ = audio.dec.flush();
+                }
+                let _ = self.drain_audio_frames();
                 self.eos = true;
             }
             Err(e) => return Err(format!("Demux error: {:?}", e)),
@@ -157,13 +230,99 @@ fn video_frame_to_rgba(vf: &VideoFrame, params: &CodecParameters) -> Result<Vec<
     Ok(out)
 }
 
+fn audio_frame_to_stereo_f32(
+    frame: &AudioFrame,
+    params: &CodecParameters,
+) -> Result<Vec<f32>, String> {
+    let n_samples = frame.samples as usize;
+    if n_samples == 0 || frame.data.is_empty() {
+        return Ok(Vec::new());
+    }
+
+    let fmt = params.sample_format.unwrap_or(SampleFormat::F32P);
+    let channels = params.resolved_channels().unwrap_or(CHANNELS).max(1) as usize;
+    let src_rate = params.sample_rate.unwrap_or(SAMPLE_RATE);
+
+    let read_sample = |plane: &[u8], idx: usize| -> f32 {
+        match fmt {
+            SampleFormat::F32 | SampleFormat::F32P => {
+                let off = idx * 4;
+                plane
+                    .get(off..off + 4)
+                    .map(|b| f32::from_ne_bytes([b[0], b[1], b[2], b[3]]))
+                    .unwrap_or(0.0)
+            }
+            SampleFormat::F64 | SampleFormat::F64P => {
+                let off = idx * 8;
+                plane
+                    .get(off..off + 8)
+                    .map(|b| f64::from_ne_bytes(b.try_into().unwrap()) as f32)
+                    .unwrap_or(0.0)
+            }
+            SampleFormat::S16 | SampleFormat::S16P => {
+                let off = idx * 2;
+                plane
+                    .get(off..off + 2)
+                    .map(|b| i16::from_ne_bytes([b[0], b[1]]) as f32 / 32768.0)
+                    .unwrap_or(0.0)
+            }
+            SampleFormat::S32 | SampleFormat::S32P => {
+                let off = idx * 4;
+                plane
+                    .get(off..off + 4)
+                    .map(|b| i32::from_ne_bytes([b[0], b[1], b[2], b[3]]) as f32 / 2_147_483_648.0)
+                    .unwrap_or(0.0)
+            }
+            SampleFormat::U8 | SampleFormat::U8P => plane
+                .get(idx)
+                .map(|&b| (b as f32 - 128.0) / 128.0)
+                .unwrap_or(0.0),
+            _ => 0.0,
+        }
+    };
+
+    let mut stereo = Vec::with_capacity(n_samples * 2);
+    if fmt.is_planar() {
+        let left_plane = &frame.data[0];
+        let right_plane = if channels >= 2 && frame.data.len() >= 2 {
+            &frame.data[1]
+        } else {
+            left_plane
+        };
+        for i in 0..n_samples {
+            stereo.push(read_sample(left_plane, i));
+            stereo.push(read_sample(right_plane, i));
+        }
+    } else {
+        let interleaved = &frame.data[0];
+        for i in 0..n_samples {
+            let base = i * channels;
+            let l = read_sample(interleaved, base);
+            let r = if channels >= 2 {
+                read_sample(interleaved, base + 1)
+            } else {
+                l
+            };
+            stereo.push(l);
+            stereo.push(r);
+        }
+    }
+
+    Ok(resample_interleaved(
+        &stereo,
+        src_rate,
+        SAMPLE_RATE,
+        CHANNELS as usize,
+    ))
+}
+
 impl MediaSource for OxideSource {
     fn duration_ns(&self) -> Option<u64> {
         self.duration_ns
     }
 
     fn has_audio(&self) -> bool {
-        false
+        self.audio.is_some()
     }
 
     fn try_pull_video_frame(&mut self, _timeout: Duration) -> Option<(Vec<u8>, u64)> {
@@ -178,7 +337,14 @@ impl MediaSource for OxideSource {
     }
 
     fn try_pull_audio_frame(&mut self, _timeout: Duration) -> Option<(Vec<f32>, u64)> {
-        None
+        while self.audio_out.is_empty() && !self.eos {
+            if let Err(e) = self.pump_step() {
+                eprintln!("[OXIDEAV] {}", e);
+                self.eos = true;
+                break;
+            }
+        }
+        self.audio_out.pop_front()
     }
 
     fn is_video_eos(&self) -> bool {
@@ -186,7 +352,7 @@ impl MediaSource for OxideSource {
     }
 
     fn is_audio_eos(&self) -> bool {
-        true
+        self.audio.is_none() || (self.eos && self.audio_out.is_empty())
     }
 
     fn seek(&mut self, _delta_ns: i64) -> Result<(), String> {
