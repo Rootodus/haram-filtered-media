@@ -65,7 +65,10 @@ impl SessionConfig {
             provider: ExecutionProvider::Cpu,
             intra_threads: intra,
             inter_threads: 1,
-            optimization_level: GraphOptimizationLevel::Level1,
+            // Skip graph-level constant folding (Level1+); on HT-Demucs's large
+            // STFT/Range graphs it pre-allocates ~2-5 GiB of folded constant tensors
+            // while MLAS compute kernels still run at full speed without it.
+            optimization_level: GraphOptimizationLevel::Disable,
             disable_cpu_fallback: false,
         }
     }
