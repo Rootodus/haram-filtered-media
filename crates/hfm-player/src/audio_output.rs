@@ -65,7 +65,7 @@ pub(crate) fn resample_interleaved(
 /// 5. Updates the `BufferingFlag` based on ring buffer occupancy
 /// 6. Clears the ring buffer when a new seek generation arrives
 ///
-/// It does not know about GStreamer, ONNX, or video.
+/// It does not know about media demuxing, ONNX, or video.
 pub fn spawn_audio_output(
     rx: Receiver<ProcessedAudioChunk>,
     audio_clock: Arc<AudioClock>,
@@ -158,7 +158,7 @@ pub fn spawn_audio_output(
                     }
                     Err(crossbeam_channel::RecvTimeoutError::Timeout) => {
                         // Critical: DO NOT break on timeout. Continue waiting until we have enough data.
-                        // This prevents premature exit when GStreamer startup is slow.
+                        // // This prevents premature exit when media startup is slow.
                         continue;
                     }
                     Err(crossbeam_channel::RecvTimeoutError::Disconnected) => {

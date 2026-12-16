@@ -1,6 +1,6 @@
 //! Minimal shared primitives for audio/video coordination.
 //!
-//! This file must stay free of GStreamer, ONNX, CPAL, and wgpu dependencies.
+//! This file must stay free of media demuxer, ONNX, CPAL, and wgpu dependencies.
 //! It contains exactly three things:
 //! - `AudioClock`        : current playback time, advanced by the audio output callback
 //! - `SeekGeneration`    : atomic counter used to discard stale work after a seek

@@ -7,12 +7,11 @@ mod archive;
 mod bundle;
 mod config;
 mod download;
-mod gstreamer;
 mod models;
 mod openvino;
 mod urls;
 
-pub use config::{PLAYER_FEATURES, CrateConfig, get_config};
+pub use config::{CrateConfig, PLAYER_FEATURES, get_config};
 
 use anyhow::Result;
 
@@ -23,9 +22,6 @@ pub fn run(config: &CrateConfig) -> Result<()> {
 
     download::prepare_cache()?;
 
-    if config.needs_gstreamer {
-        gstreamer::prepare_gstreamer(config)?;
-    }
     if config.needs_openvino {
         openvino::prepare_openvino(config)?;
     }
@@ -36,7 +32,10 @@ pub fn run(config: &CrateConfig) -> Result<()> {
     bundle::bundle_binary(config)?;
     archive::archive_dist(config)?;
 
-    println!("Packaging complete! Artifacts in {}", config.dist_dir().display());
+    println!(
+        "Packaging complete! Artifacts in {}",
+        config.dist_dir().display()
+    );
     Ok(())
 }
 

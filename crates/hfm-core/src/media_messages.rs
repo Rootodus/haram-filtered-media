@@ -1,11 +1,11 @@
 //! Shared plain-data message types.
 //!
-//! No behavior, no GStreamer/ONNX/CPAL/wgpu dependencies.
+//! No behavior, no media demuxer/ONNX/CPAL/wgpu dependencies.
 //! Every audio/video message carries:
 //! - `pts_ns`: presentation timestamp in nanoseconds
 //! - `generation`: seek generation used to discard stale data
 
-/// Raw audio chunk pulled from GStreamer.
+/// Raw audio chunk pulled from the media source.
 pub struct RawAudioChunk {
     /// Interleaved PCM samples.
     pub samples: Vec<f32>,
@@ -25,7 +25,7 @@ pub struct ProcessedAudioChunk {
     pub generation: u64,
 }
 
-/// Raw video frame pulled from GStreamer.
+/// Raw video frame pulled from the media source.
 pub struct RawVideoFrame {
     /// RGBA pixel data.
     pub data: Vec<u8>,

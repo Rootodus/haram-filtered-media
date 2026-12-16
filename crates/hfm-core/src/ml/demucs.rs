@@ -4,7 +4,7 @@
 //! the HT-Demucs ONNX model.
 //!
 //! It does not know about:
-//! - GStreamer
+//! - Media demuxing/decoding
 //! - CPAL playback
 //! - wgpu rendering
 //! - buffering state

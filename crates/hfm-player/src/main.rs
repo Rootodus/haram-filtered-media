@@ -6,7 +6,6 @@
 mod app;
 mod audio_output;
 mod config;
-mod gst_source;
 mod gui;
 mod media_source;
 mod oxide_source;

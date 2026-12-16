@@ -1,8 +1,7 @@
-//! Manages the media pipeline: GStreamer source, pumps, and controller.
+//! Manages the media pipeline: media source, pumps, and controller.
 
 use crate::audio_output::spawn_audio_output;
 use crate::config::*;
-use crate::gst_source::GstSource;
 use crate::media_source::MediaSource;
 use crate::oxide_source::OxideSource;
 use crossbeam_channel::{Receiver, Sender, bounded};

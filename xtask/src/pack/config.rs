@@ -21,8 +21,6 @@ pub struct CrateConfig {
     pub dist_subdir: &'static str,
     /// Prefix for the final archive (e.g., "hfm-player").
     pub archive_prefix: &'static str,
-    /// Whether this crate needs GStreamer bundled.
-    pub needs_gstreamer: bool,
     /// Whether this crate needs OpenVINO bundled.
     pub needs_openvino: bool,
     /// Whether this crate needs the ONNX models.
@@ -62,7 +60,6 @@ pub fn get_config(name: &str) -> Result<&'static CrateConfig> {
             launcher_bin: "launcher",
             dist_subdir: "hfm-player",
             archive_prefix: "hfm-player",
-            needs_gstreamer: true,
             needs_openvino: true,
             needs_models: true,
         }),
@@ -74,7 +71,6 @@ pub fn get_config(name: &str) -> Result<&'static CrateConfig> {
         //     launcher_bin: "hfm-cli",  // no separate launcher
         //     dist_subdir: "hfm-cli",
         //     archive_prefix: "hfm-cli",
-        //     needs_gstreamer: false,
         //     needs_openvino: false,
         //     needs_models: false,
         // }),
@@ -83,7 +79,7 @@ pub fn get_config(name: &str) -> Result<&'static CrateConfig> {
 }
 
 /// Returns the workspace root directory.
-/// 
+///
 /// Since this crate is at `workspace_root/xtask/`, we need to go up one level
 /// from `CARGO_MANIFEST_DIR` to get the actual workspace root.
 pub fn workspace_root() -> PathBuf {
