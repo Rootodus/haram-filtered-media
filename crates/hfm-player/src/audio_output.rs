@@ -218,9 +218,14 @@ pub fn spawn_audio_output(
                         }
 
                         // 2. Read volume and scale the written samples
-                        let vol = volume.load(Ordering::Relaxed) as f32 / 100.0;
+                        let vol = (volume.load(Ordering::Relaxed).min(100) as f32) / 100.0;
                         for sample in &mut data[..n] {
-                            *sample *= vol;
+                            let s = if sample.is_finite() {
+                                *sample * vol
+                            } else {
+                                0.0
+                            };
+                            *sample = s.clamp(-1.0, 1.0);
                         }
 
                         // Update watermarks

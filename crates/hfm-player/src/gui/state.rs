@@ -36,7 +36,7 @@ impl Volume {
     }
 
     pub fn step_down(&mut self, step: u8) {
-        self.0 -= step;
+        self.0 = self.0.saturating_sub(step);
     }
 }
 

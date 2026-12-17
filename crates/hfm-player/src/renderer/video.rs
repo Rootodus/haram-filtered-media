@@ -202,32 +202,19 @@ impl VideoRenderer {
     }
 
     /// Upload raw RGBA data to the video texture.
-    pub fn upload_frame(&self, data: &[u8], device: &Device, queue: &Queue) {
-        // Create a staging buffer with the frame data.
-        let staging = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
-            label: Some("Frame Staging"),
-            contents: data,
-            usage: wgpu::BufferUsages::COPY_SRC,
-        });
-
-        let mut encoder = device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
-            label: Some("Copy Encoder"),
-        });
-
-        encoder.copy_buffer_to_texture(
-            wgpu::TexelCopyBufferInfo {
-                buffer: &staging,
-                layout: wgpu::TexelCopyBufferLayout {
-                    offset: 0,
-                    bytes_per_row: Some(4 * WIDTH),
-                    rows_per_image: Some(HEIGHT),
-                },
-            },
+    pub fn upload_frame(&self, data: &[u8], _device: &Device, queue: &Queue) {
+        queue.write_texture(
             wgpu::TexelCopyTextureInfo {
                 texture: &self.texture,
                 mip_level: 0,
                 origin: wgpu::Origin3d::ZERO,
                 aspect: wgpu::TextureAspect::All,
+            },
+            data,
+            wgpu::TexelCopyBufferLayout {
+                offset: 0,
+                bytes_per_row: Some(4 * WIDTH),
+                rows_per_image: Some(HEIGHT),
             },
             wgpu::Extent3d {
                 width: WIDTH,
@@ -235,8 +222,6 @@ impl VideoRenderer {
                 depth_or_array_layers: 1,
             },
         );
-
-        queue.submit(Some(encoder.finish()));
     }
 
     /// Draw the video quad in a render pass.
