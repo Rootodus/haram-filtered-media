@@ -1,0 +1,25 @@
+{
+  "$schema": "https://repomix.com/schemas/latest/schema.json",
+  "output": {
+    "style": "xml",
+    "filePath": "repomix-output.xml"
+  },
+  "include": [
+    "Cargo.toml",
+    "README.md",
+    "SEMANTICS.md",
+    "crates/**",
+    "xtask/**",
+    "extensions/**"
+  ],
+  "ignore": {
+    "useGitignore": true,
+    "customPatterns": [
+      "**/models/**",
+      "**/tools/**",
+      "**/assets/**",
+      "**/public/**",
+      "**/package-lock.json"
+    ]
+  }
+}
