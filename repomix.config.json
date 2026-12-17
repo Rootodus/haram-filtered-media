@@ -19,7 +19,8 @@
       "**/tools/**",
       "**/assets/**",
       "**/public/**",
-      "**/package-lock.json"
+      "**/package-lock.json",
+      "**/.gitignore"
     ]
   }
 }
