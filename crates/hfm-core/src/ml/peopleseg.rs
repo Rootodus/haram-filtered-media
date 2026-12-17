@@ -299,18 +299,15 @@ impl VideoFilter for PeopleSegFilter {
         }
 
         // Fused loop: upscale + blackout in one pass
-        for y in 0..orig_h {
-            let src_y = src_y_map[y];
+        assert!(orig_w > 0 && orig_h > 0);
+        assert_eq!(src_y_map.len(), orig_h);
+        assert_eq!(src_x_map.len(), orig_w);
+        assert_eq!(rgba.len(), orig_w * orig_h * 4);
+        for (&src_y, dst_row) in src_y_map.iter().zip(rgba.chunks_exact_mut(orig_w * 4)) {
             let src_row = src_y * model_w;
-            let dst_row = y * orig_w * 4;
-            for x in 0..orig_w {
-                let src_x = src_x_map[x];
+            for (&src_x, px) in src_x_map.iter().zip(dst_row.chunks_exact_mut(4)) {
                 if mask_low[src_row + src_x] == 1 {
-                    let px = dst_row + x * 4;
-                    rgba[px] = 0;
-                    rgba[px + 1] = 0;
-                    rgba[px + 2] = 0;
-                    rgba[px + 3] = 255;
+                    px.copy_from_slice(&[0, 0, 0, 255]);
                 }
             }
         }
