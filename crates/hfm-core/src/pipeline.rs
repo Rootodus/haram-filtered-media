@@ -54,14 +54,19 @@ impl SeekDelta {
 #[derive(Debug)]
 pub struct StopSignal;
 
+enum MlWorkItem {
+    Frame(PackedIndex),
+    Eos { generation: u64 },
+}
+
 /// The pipeline controller. Owns the state, source, buffer, and ML queue.
 pub struct PipelineController {
     source: Option<Box<dyn FrameSource>>,
     model: Option<Arc<PeopleSegFilter>>,
     buffer: Arc<MediaBuffer>,
     slot_pool: Option<Arc<SlotPool<VIDEO_SLOT_SIZE>>>,
-    ml_tx: Option<Sender<PackedIndex>>,
-    ml_rx: Option<Receiver<PackedIndex>>,
+    ml_tx: Option<Sender<MlWorkItem>>,
+    ml_rx: Option<Receiver<MlWorkItem>>,
     cmd_rx: Receiver<StopSignal>,
     cmd_tx: Sender<StopSignal>,
     _ml_handle: Option<thread::JoinHandle<()>>,
@@ -83,7 +88,7 @@ impl PipelineController {
     ) -> Self {
         let pool = Arc::new(SlotPool::<VIDEO_SLOT_SIZE>::new(N_V));
         let buffer = Arc::new(MediaBuffer::default());
-        let (ml_tx, ml_rx) = bounded::<PackedIndex>(N_V);
+        let (ml_tx, ml_rx) = bounded::<MlWorkItem>(N_V);
         let running = Arc::new(AtomicBool::new(true));
         let (cmd_tx, cmd_rx) = bounded(32);
 
@@ -144,6 +149,10 @@ impl PipelineController {
         self.buffer.peek_video_pts()
     }
 
+    pub fn is_video_eos(&self) -> bool {
+        self.buffer.is_video_eos()
+    }
+
     pub fn start(&mut self) {
         let source = self.source.take().expect("Controller already started");
         let model = self.model.take();
@@ -201,7 +210,7 @@ impl PipelineController {
 
     // ML thread: consumes from blocking queue, runs inference, pushes to buffer.
     fn ml_thread(
-        ml_rx: Receiver<PackedIndex>,
+        ml_rx: Receiver<MlWorkItem>,
         slot_pool: Arc<SlotPool<VIDEO_SLOT_SIZE>>,
         model: Option<Arc<PeopleSegFilter>>,
         buffer: Arc<MediaBuffer>,
@@ -210,7 +219,10 @@ impl PipelineController {
     ) {
         while running.load(Ordering::Acquire) {
             match ml_rx.recv() {
-                Ok(packed) => {
+                Ok(MlWorkItem::Eos { generation }) => {
+                    buffer.mark_video_eos(generation);
+                }
+                Ok(MlWorkItem::Frame(packed)) => {
                     let seek_gen = slot_pool.get_seek_gen(packed);
                     if seek_gen != buffer.current_seek_epoch() {
                         slot_pool.discard_slot(packed);
@@ -272,7 +284,7 @@ impl PipelineController {
         pts_ns: u64,
         seek_gen: u64,
         slot_pool: &Arc<SlotPool<VIDEO_SLOT_SIZE>>,
-        ml_tx: &Sender<PackedIndex>,
+        ml_tx: &Sender<MlWorkItem>,
         running: &Arc<AtomicBool>,
     ) {
         let packed = loop {
@@ -291,7 +303,7 @@ impl PipelineController {
         slot_pool.set_pts_ns(packed, pts_ns);
         slot_pool.set_seek_gen(packed, seek_gen);
 
-        if ml_tx.send(packed).is_err() {
+        if ml_tx.send(MlWorkItem::Frame(packed)).is_err() {
             slot_pool.discard_slot(packed);
         }
     }
@@ -303,11 +315,12 @@ impl PipelineController {
         preview_needed: Arc<AtomicBool>,
         playback_state: Arc<AtomicU8>,
         slot_pool: Arc<SlotPool<VIDEO_SLOT_SIZE>>,
-        ml_tx: Sender<PackedIndex>,
+        ml_tx: Sender<MlWorkItem>,
         cmd_rx: Receiver<StopSignal>,
         running: Arc<AtomicBool>,
     ) {
         println!("[CONTROLLER] Run loop started");
+        let mut eos_sent_epoch: Option<u64> = None;
 
         while running.load(Ordering::Acquire) {
             if cmd_rx.try_recv().is_ok() {
@@ -324,13 +337,21 @@ impl PipelineController {
             }
             match source.try_pull_frame(Duration::from_millis(15)) {
                 PullOutcome::Frame(rgba, pts_ns) => {
+                    eos_sent_epoch = None;
                     let epoch = buffer.current_seek_epoch();
                     Self::enqueue_frame(rgba, pts_ns, epoch, &slot_pool, &ml_tx, &running);
                     if want_preview {
                         preview_needed.store(false, Ordering::Release);
                     }
                 }
-                PullOutcome::Eos => break,
+                PullOutcome::Eos => {
+                    let epoch = buffer.current_seek_epoch();
+                    if eos_sent_epoch != Some(epoch) {
+                        let _ = ml_tx.send(MlWorkItem::Eos { generation: epoch });
+                        eos_sent_epoch = Some(epoch);
+                    }
+                    thread::sleep(Duration::from_millis(10));
+                }
                 PullOutcome::Empty => {}
             }
         }

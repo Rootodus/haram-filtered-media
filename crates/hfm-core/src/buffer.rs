@@ -31,6 +31,7 @@ pub struct MediaBuffer {
     // Last PTS for monotonicity checks (per stream)
     video_last_pts: Mutex<Option<Pts>>,
     flush_gen: AtomicU64,
+    video_eos_gen: AtomicU64,
     push_lock: Mutex<()>,
     // FIFO of queued video PTS values, used for non-destructive peek.
     video_pts_deque: Mutex<VecDeque<u64>>,
@@ -43,6 +44,7 @@ impl MediaBuffer {
             state: Mutex::new(BufferState::Empty),
             video_last_pts: Mutex::new(None),
             flush_gen: AtomicU64::new(0),
+            video_eos_gen: AtomicU64::new(u64::MAX),
             push_lock: Mutex::new(()),
             video_pts_deque: Mutex::new(VecDeque::new()),
         }
@@ -125,6 +127,19 @@ impl MediaBuffer {
 
     pub fn current_seek_epoch(&self) -> u64 {
         self.flush_gen.load(Ordering::Acquire)
+    }
+
+    pub fn mark_video_eos(&self, generation: u64) {
+        let _lock = self.push_lock.lock();
+        if generation == self.flush_gen.load(Ordering::Acquire) {
+            self.video_eos_gen.store(generation, Ordering::Release);
+        }
+    }
+
+    pub fn is_video_eos(&self) -> bool {
+        let _lock = self.push_lock.lock();
+        self.video_eos_gen.load(Ordering::Acquire) == self.flush_gen.load(Ordering::Acquire)
+            && self.video_queue.is_empty()
     }
 
     /// Flush all queued media and set the accepted seek epoch to `epoch`.

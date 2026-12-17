@@ -125,6 +125,11 @@ impl App {
                         }
                     }
                     PlaybackState::Paused => {
+                        if self.pipeline_manager.is_video_eos() {
+                            self.last_seek_time =
+                                Instant::now() - Duration::from_millis(SEEK_DEBOUNCE_MS);
+                            self.trigger_seek(SeekDelta::Backward(i64::MAX as u64));
+                        }
                         if let Err(e) = self.pipeline_manager.resume_playback() {
                             eprintln!("Resume failed: {}", e);
                         } else {
@@ -302,29 +307,45 @@ impl ApplicationHandler for App {
                 let renderer = self.renderer.as_mut().unwrap();
                 let state = self.state.clone();
                 let bridge = &self.bridge;
+                let is_source_eos = self.pipeline_manager.is_source_eos();
+                let is_video_eos = self.pipeline_manager.is_video_eos();
 
-                let playback_state = {
+                let (playback_state, now) = {
                     let mut s = state.lock();
-                    s.current_time_ns = self.audio_clock.now_ns();
-                    s.playback_state
+                    let raw_now = if self.audio_clock.is_initialized() {
+                        self.audio_clock.now_ns()
+                    } else {
+                        self.start_instant.elapsed().as_nanos() as u64
+                    };
+                    let now = if s.playback_state == PlaybackState::Playing
+                        && is_source_eos
+                        && raw_now <= s.current_time_ns
+                    {
+                        s.current_time_ns.saturating_add(16_666_667)
+                    } else {
+                        raw_now
+                    };
+                    s.current_time_ns = if s.total_duration_ns > 0 {
+                        now.min(s.total_duration_ns)
+                    } else {
+                        now
+                    };
+                    (s.playback_state, s.current_time_ns)
                 };
 
                 let mut frame_to_render = self.last_frame.clone();
-                let now = if self.audio_clock.is_initialized() {
-                    self.audio_clock.now_ns()
-                } else {
-                    self.start_instant.elapsed().as_nanos() as u64
-                };
 
                 let can_advance = playback_state == PlaybackState::Playing
-                    && (!self.has_audio || !self.pipeline_manager.is_buffering());
+                    && (!self.has_audio || !self.pipeline_manager.is_buffering() || is_source_eos);
 
                 if can_advance {
                     if let Some(front_pts) = self.pipeline_manager.peek_video_pts() {
                         let adjusted_pts = self.sync_state.adjust_pts(front_pts, now);
                         let delta = adjusted_pts - now as i64;
 
-                        if (!self.audio_clock.is_initialized() || delta <= SYNC_TOLERANCE_NS)
+                        if (!self.audio_clock.is_initialized()
+                            || is_source_eos
+                            || delta <= SYNC_TOLERANCE_NS)
                             && let Some(frame) = self.pipeline_manager.pop_processed_frame()
                         {
                             frame_to_render = Some(frame.data);
@@ -338,6 +359,12 @@ impl ApplicationHandler for App {
                                 self.frame_count = 0;
                                 self.fps_timer = Instant::now();
                             }
+                        }
+                    } else if is_video_eos && self.pipeline_manager.pause_playback().is_ok() {
+                        let mut s = state.lock();
+                        s.playback_state = PlaybackState::Paused;
+                        if s.total_duration_ns > 0 {
+                            s.current_time_ns = s.total_duration_ns;
                         }
                     }
                 } else if playback_state == PlaybackState::Paused

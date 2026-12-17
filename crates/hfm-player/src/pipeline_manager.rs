@@ -56,6 +56,7 @@ fn resolve_model_path(filename: &str) -> PathBuf {
 pub struct ChannelVideoSource {
     rx: Receiver<RawVideoFrame>,
     generation: Arc<SeekGeneration>,
+    source_eos: Arc<AtomicBool>,
 }
 
 impl FrameSource for ChannelVideoSource {
@@ -70,7 +71,13 @@ impl FrameSource for ChannelVideoSource {
                     }
                     return PullOutcome::Frame(msg.data, msg.pts_ns);
                 }
-                Err(crossbeam_channel::RecvTimeoutError::Timeout) => return PullOutcome::Empty,
+                Err(crossbeam_channel::RecvTimeoutError::Timeout) => {
+                    if self.source_eos.load(Ordering::Acquire) {
+                        return PullOutcome::Eos;
+                    } else {
+                        return PullOutcome::Empty;
+                    }
+                }
                 Err(crossbeam_channel::RecvTimeoutError::Disconnected) => return PullOutcome::Eos,
             }
         }
@@ -96,6 +103,7 @@ fn spawn_media_pump(
     generation: Arc<SeekGeneration>,
     state: Arc<AtomicU8>,
     running: Arc<AtomicBool>,
+    source_eos: Arc<AtomicBool>,
 ) -> JoinHandle<()> {
     std::thread::Builder::new()
         .name("media-pump".to_string())
@@ -156,6 +164,7 @@ fn spawn_media_pump(
                     }
                 }
 
+                source_eos.store(source.is_audio_eos(), Ordering::Release);
                 if source.is_video_eos() && source.is_audio_eos() {
                     thread::sleep(Duration::from_millis(10));
                 }
@@ -206,6 +215,7 @@ pub struct PipelineManager {
     volume_atomic: Arc<AtomicU8>,
     pump_running: Arc<AtomicBool>,
     state: Arc<AtomicU8>,
+    source_eos: Arc<AtomicBool>,
 }
 
 impl PipelineManager {
@@ -231,6 +241,7 @@ impl PipelineManager {
             volume_atomic,
             pump_running: Arc::new(AtomicBool::new(true)),
             state,
+            source_eos: Arc::new(AtomicBool::new(false)),
         }
     }
 
@@ -333,6 +344,7 @@ impl PipelineManager {
     pub fn stop(&mut self) {
         // Signal pump threads to stop spinning on try_pull / empty sleep loops
         self.pump_running.store(false, Ordering::Release);
+        self.source_eos.store(false, Ordering::Release);
 
         // Shutdown the pipeline controller first
         if let Some(mut controller) = self.pipeline.take() {
@@ -375,6 +387,7 @@ impl PipelineManager {
         self.state
             .store(PlaybackState::Paused.into(), Ordering::Release);
         self.pump_running.store(true, Ordering::Release);
+        self.source_eos.store(false, Ordering::Release);
 
         // 1. Create media source and query duration + audio presence BEFORE moving it into media-pump
         let path_str = video_path.to_string_lossy();
@@ -398,6 +411,7 @@ impl PipelineManager {
             self.generation.clone(),
             self.state.clone(),
             self.pump_running.clone(),
+            self.source_eos.clone(),
         ));
         self.source_cmd_tx = Some(source_cmd_tx);
 
@@ -405,6 +419,7 @@ impl PipelineManager {
         let video_source = ChannelVideoSource {
             rx: video_rx,
             generation: self.generation.clone(),
+            source_eos: self.source_eos.clone(),
         };
         let model = if filter_enabled {
             let video_model_path = resolve_model_path("human_segmentation_pphumanseg_2023mar.onnx");
@@ -483,6 +498,7 @@ impl PipelineManager {
 
     /// Flush buffers, bump generation, and send a seek command to the media pump.
     pub fn seek(&mut self, delta: SeekDelta) -> Result<(), String> {
+        self.source_eos.store(false, Ordering::Release);
         if let Some(pipeline) = self.pipeline.as_ref() {
             pipeline.flush_for_seek();
         }
@@ -506,5 +522,13 @@ impl PipelineManager {
     /// Check if buffering.
     pub fn is_buffering(&self) -> bool {
         self.buffering.is_buffering()
+    }
+
+    pub fn is_source_eos(&self) -> bool {
+        self.source_eos.load(Ordering::Acquire)
+    }
+
+    pub fn is_video_eos(&self) -> bool {
+        self.pipeline.as_ref().is_some_and(|p| p.is_video_eos())
     }
 }
