@@ -305,9 +305,9 @@ impl VideoFilter for PeopleSegFilter {
         assert_eq!(rgba.len(), orig_w * orig_h * 4);
         for (&src_y, dst_row) in src_y_map.iter().zip(rgba.chunks_exact_mut(orig_w * 4)) {
             let src_row = src_y * model_w;
-            for (&src_x, px) in src_x_map.iter().zip(dst_row.chunks_exact_mut(4)) {
+            for (&src_x, px) in src_x_map.iter().zip(dst_row.as_chunks_mut::<4>().0) {
                 if mask_low[src_row + src_x] == 1 {
-                    px.copy_from_slice(&[0, 0, 0, 255]);
+                    *px = [0, 0, 0, 255];
                 }
             }
         }
