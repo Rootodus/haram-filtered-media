@@ -12,7 +12,14 @@ mimalloc = "0.1.52"
 anyhow = "1.0.105"
 bytemuck = { version = "1.25.2", features = ["derive"] }
 ndarray = "0.17.2"
-ort = { version = "=2.0.0-rc.12", default-features = false }
+ort = { version = "2.0.0-rc.15", default-features = false, features = [
+    "api-31",
+    "download-binaries",
+    "copy-dylibs",
+    "tls-native",
+    "std",
+    "ndarray",
+] }
 pollster = "1.0.3"
 rfd = "0.18.0"
 wgpu = { version = "30.0.2", default-features = false }

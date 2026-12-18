@@ -16,17 +16,22 @@ pub struct BartOnnxModel {
 
 impl BartOnnxModel {
     pub fn new(model_dir: &Path) -> Result<Self, FilterError> {
+        let env = ort::init()
+            .with_name("hfm-text-filter")
+            .build()
+            .map_err(|e| FilterError::Onnx(format!("Environment error: {e}")))?;
+
         let encoder_path = model_dir.join("encoder_model.onnx");
         let decoder_path = model_dir.join("decoder_model.onnx");
         let decoder_past_path = model_dir.join("decoder_with_past_model.onnx");
 
         let build_session = |path: &Path| -> Result<Session, FilterError> {
-            Session::builder()
-                .map_err(|e| FilterError::Onnx(format!("Builder error: {}", e)))?
+            Session::builder(&env)
+                .map_err(|e| FilterError::Onnx(format!("Builder error: {e}")))?
                 .with_execution_providers([ort::ep::CPU::default().build()])
-                .map_err(|e| FilterError::Onnx(format!("Execution provider error: {}", e)))?
+                .map_err(|e| FilterError::Onnx(format!("Execution provider error: {e}")))?
                 .commit_from_file(path)
-                .map_err(|e| FilterError::Onnx(format!("Failed to load {:?}: {}", path, e)))
+                .map_err(|e| FilterError::Onnx(format!("Failed to load {path:?}: {e}")))
         };
 
         Ok(Self {

@@ -18,17 +18,19 @@ tracing-subscriber = { workspace = true, features = [
     "fmt",
     "ansi",
     "registry",
-    "sharded-slab"
+    "sharded-slab",
 ] }
+
 # ML / ONNX
-ort = { workspace = true, features = [
-    "download-binaries",
-    "copy-dylibs",
-    "tls-native",
-    "std",
-    "ndarray",
-    "directml"
-] }
+[target.'cfg(any(target_os = "windows", target_os = "linux"))'.dependencies]
+ort = { workspace = true, features = ["openvino"] }
+
+[target.'cfg(target_os = "windows")'.dependencies]
+ort = { workspace = true, features = ["directml"] }
+
+[target.'cfg(target_vendor = "apple")'.dependencies]
+ort = { workspace = true, features = ["coreml"] }
+
 # Image processing (currently not used)
 fast_image_resize = { workspace = true, features = ["std"] }
 
