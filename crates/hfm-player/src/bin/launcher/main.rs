@@ -23,8 +23,9 @@ fn main() {
     }
 
     let lib_dir = root_dir.join("lib");
-    let current_path = env::var("PATH").unwrap_or_default();
-    let new_path = format!("{};{}", lib_dir.display(), current_path);
+    let current_path = env::var_os("PATH").unwrap_or_default();
+    let new_path = env::join_paths(std::iter::once(lib_dir).chain(env::split_paths(&current_path)))
+        .expect("Failed to join PATH");
 
     let status = Command::new(real_exe)
         .env("PATH", new_path)
