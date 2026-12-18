@@ -18,9 +18,8 @@ impl RegexFallback {
             .iter()
             .map(|word| {
                 let pattern = format!(r"(?i)\b{}\b", regex::escape(word));
-                regex::Regex::new(&pattern).unwrap_or_else(|e| {
-                    panic!("Invalid banned word {:?}: {}", word, e)
-                })
+                regex::Regex::new(&pattern)
+                    .unwrap_or_else(|e| panic!("Invalid banned word {:?}: {}", word, e))
             })
             .collect();
         Self { patterns }
@@ -116,9 +115,6 @@ mod tests {
     #[test]
     fn test_multiple_occurrences() {
         let fb = make(&["badword"]);
-        assert_eq!(
-            fb.apply("badword and badword"),
-            "[redacted] and [redacted]"
-        );
+        assert_eq!(fb.apply("badword and badword"), "[redacted] and [redacted]");
     }
 }

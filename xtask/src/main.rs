@@ -13,9 +13,9 @@
 
 mod pack;
 
+use pack::{PLAYER_FEATURES, get_config};
 use std::env;
 use std::process::Command;
-use pack::{PLAYER_FEATURES, get_config};
 
 fn main() {
     let args: Vec<String> = env::args().collect();
@@ -53,7 +53,13 @@ fn check_urls() {
 
 fn build() {
     let mut cmd = Command::new("cargo");
-    cmd.args(["build", "--package", "hfm-player", "--profile", "final-release"]);
+    cmd.args([
+        "build",
+        "--package",
+        "hfm-player",
+        "--profile",
+        "final-release",
+    ]);
     for feature in PLAYER_FEATURES {
         cmd.args(["--features", feature]);
     }

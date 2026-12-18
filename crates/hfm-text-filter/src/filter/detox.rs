@@ -1,13 +1,13 @@
 //! Orchestration of the BART model, tying together ONNX, tokenization, and masking.
 
+use crate::bart_onnx::BartOnnxModel;
+use crate::filter::TextFilter;
 use crate::kv_cache::PopulatedCache;
 use crate::regex_fallback::RegexFallback;
-use crate::filter::TextFilter;
 use crate::token_mask::TokenMask;
-use crate::bart_onnx::BartOnnxModel;
 use crate::tokenizer::BartTokenizer;
 use crate::types::tensor::{AttentionMask, TokenIds};
-use crate::types::{ProcessedChunk, RawChunk, FilterError, FilterResult};
+use crate::types::{FilterError, FilterResult, ProcessedChunk, RawChunk};
 use std::path::Path;
 
 pub struct BartDetoxFilter {
@@ -54,7 +54,7 @@ impl BartDetoxFilter {
         let input_ids = self.tokenizer.encode(input_text)?;
         let seq_len = input_ids.0.len();
         let attention_mask = AttentionMask(vec![1; seq_len]);
-        
+
         // 2. Run Encoder
         let encoder_hidden = self.model.run_encoder(&input_ids, &attention_mask)?;
 
@@ -62,14 +62,16 @@ impl BartDetoxFilter {
         let mut generated_tokens = vec![self.decoder_start_token_id];
         let mut current_input = TokenIds(vec![self.decoder_start_token_id]);
         let mut cache: Option<PopulatedCache> = None;
-        
+
         for _step in 0..self.max_new_tokens {
             let (mut logits, new_cache) = if let Some(past) = cache.take() {
-                self.model.run_decoder_step_with_past(&current_input, &attention_mask, past)?
+                self.model
+                    .run_decoder_step_with_past(&current_input, &attention_mask, past)?
             } else {
-                self.model.run_decoder_step_one(&current_input, &encoder_hidden, &attention_mask)?
+                self.model
+                    .run_decoder_step_one(&current_input, &encoder_hidden, &attention_mask)?
             };
-            
+
             cache = Some(new_cache);
 
             // Apply Trie mask
@@ -77,9 +79,9 @@ impl BartDetoxFilter {
 
             // Select next token
             let next_token = TokenMask::select_next_token(&logits)?;
-            
+
             generated_tokens.push(next_token);
-            
+
             if next_token == self.eos_token_id {
                 break;
             }

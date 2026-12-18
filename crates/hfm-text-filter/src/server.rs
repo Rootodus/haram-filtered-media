@@ -1,13 +1,13 @@
 //! Axum WebSocket server for handling browser extension requests.
 
 use axum::{
+    Router,
     extract::{
-        ws::{Message, WebSocket, WebSocketUpgrade},
         State,
+        ws::{Message, WebSocket, WebSocketUpgrade},
     },
     response::IntoResponse,
     routing::get,
-    Router,
 };
 use futures_util::{sink::SinkExt, stream::StreamExt};
 use parking_lot::Mutex;
@@ -49,7 +49,9 @@ pub async fn run_server(state: AppState, listener: tokio::net::TcpListener) -> R
         .layer(cors)
         .with_state(state);
 
-    let addr = listener.local_addr().map_err(|e| format!("Invalid listener: {}", e))?;
+    let addr = listener
+        .local_addr()
+        .map_err(|e| format!("Invalid listener: {}", e))?;
     println!("[SERVER] Listening on ws://{}/ws", addr);
 
     axum::serve(listener, app)
@@ -57,10 +59,7 @@ pub async fn run_server(state: AppState, listener: tokio::net::TcpListener) -> R
         .map_err(|e| format!("Server error: {}", e))
 }
 
-async fn ws_handler(
-    ws: WebSocketUpgrade,
-    State(state): State<AppState>,
-) -> impl IntoResponse {
+async fn ws_handler(ws: WebSocketUpgrade, State(state): State<AppState>) -> impl IntoResponse {
     ws.on_upgrade(|socket| handle_socket(socket, state))
 }
 
@@ -73,27 +72,42 @@ async fn handle_socket(socket: WebSocket, state: AppState) {
             let req: FilterRequest = match serde_json::from_str(&text.to_string()) {
                 Ok(r) => r,
                 Err(e) => {
-                    let resp = FilterResponse { clean_text: None, error: Some(format!("Invalid JSON: {}", e)) };
-                    let _ = sender.send(Message::Text(serde_json::to_string(&resp).unwrap().into())).await;
+                    let resp = FilterResponse {
+                        clean_text: None,
+                        error: Some(format!("Invalid JSON: {}", e)),
+                    };
+                    let _ = sender
+                        .send(Message::Text(serde_json::to_string(&resp).unwrap().into()))
+                        .await;
                     continue;
                 }
             };
 
             // 2. Clone the Arc and move to spawn_blocking
             let filter_arc = state.filter.clone();
-            
+
             // 3. Run inference (blocking) in a separate thread
             let result = tokio::task::spawn_blocking(move || {
                 let mut filter = filter_arc.lock();
                 let raw = RawChunk::new(req.text);
                 filter.process(&raw)
-            }).await;
+            })
+            .await;
 
             // 4. Send response back to the client
             let resp = match result {
-                Ok(Ok(processed)) => FilterResponse { clean_text: Some(processed.data), error: None },
-                Ok(Err(e)) => FilterResponse { clean_text: None, error: Some(e.to_string()) },
-                Err(e) => FilterResponse { clean_text: None, error: Some(format!("Task panic: {}", e)) },
+                Ok(Ok(processed)) => FilterResponse {
+                    clean_text: Some(processed.data),
+                    error: None,
+                },
+                Ok(Err(e)) => FilterResponse {
+                    clean_text: None,
+                    error: Some(e.to_string()),
+                },
+                Err(e) => FilterResponse {
+                    clean_text: None,
+                    error: Some(format!("Task panic: {}", e)),
+                },
             };
 
             let json = serde_json::to_string(&resp).unwrap();

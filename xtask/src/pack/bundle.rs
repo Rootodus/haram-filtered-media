@@ -6,8 +6,8 @@ use std::fs;
 use std::path::PathBuf;
 use std::process::Command;
 
-use super::{PLAYER_FEATURES, CrateConfig};
 use super::download::ensure_dir;
+use super::{CrateConfig, PLAYER_FEATURES};
 
 pub fn bundle_binary(config: &CrateConfig) -> Result<()> {
     let os = env::consts::OS;
@@ -18,7 +18,15 @@ pub fn bundle_binary(config: &CrateConfig) -> Result<()> {
     // --- 1. Build the launcher ---
     println!("Building launcher...");
     let mut cmd = Command::new("cargo");
-    cmd.args(["build", "--package", config.package, "--bin", config.launcher_bin, "--profile", "final-release"]);
+    cmd.args([
+        "build",
+        "--package",
+        config.package,
+        "--bin",
+        config.launcher_bin,
+        "--profile",
+        "final-release",
+    ]);
     for feature in PLAYER_FEATURES {
         cmd.args(["--features", feature]);
     }
@@ -30,7 +38,15 @@ pub fn bundle_binary(config: &CrateConfig) -> Result<()> {
     // --- 2. Build the core binary ---
     println!("Building core binary...");
     let mut cmd = Command::new("cargo");
-    cmd.args(["build", "--package", config.package, "--bin", config.core_bin, "--profile", "final-release"]);
+    cmd.args([
+        "build",
+        "--package",
+        config.package,
+        "--bin",
+        config.core_bin,
+        "--profile",
+        "final-release",
+    ]);
     for feature in PLAYER_FEATURES {
         cmd.args(["--features", feature]);
     }

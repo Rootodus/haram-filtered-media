@@ -1,9 +1,9 @@
 //! Text filter abstraction and implementations.
 
-pub mod mock;
 pub mod detox;
+pub mod mock;
 
-use crate::types::{ProcessedChunk, RawChunk, FilterResult};
+use crate::types::{FilterResult, ProcessedChunk, RawChunk};
 
 /// A filter that processes raw text chunks.
 pub trait TextFilter: Send + Sync {
@@ -12,5 +12,5 @@ pub trait TextFilter: Send + Sync {
     fn process(&mut self, raw: &RawChunk) -> FilterResult<ProcessedChunk>;
 }
 
-pub use mock::{UppercaseFilter, NoopFilter};
 pub use detox::BartDetoxFilter;
+pub use mock::{NoopFilter, UppercaseFilter};

@@ -17,7 +17,10 @@ use super::config::workspace_root;
 pub fn archive_dist(config: &CrateConfig) -> Result<()> {
     let dist_path = config.dist_dir();
     if !dist_path.exists() {
-        bail!("Distribution folder does not exist: {}", dist_path.display());
+        bail!(
+            "Distribution folder does not exist: {}",
+            dist_path.display()
+        );
     }
 
     let archive_name = config.archive_name();

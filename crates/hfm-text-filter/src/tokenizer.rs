@@ -3,7 +3,7 @@
 use crate::types::tensor::TokenIds;
 use crate::types::{FilterError, FilterResult};
 use std::path::Path;
-use tokenizers::Tokenizer;
+use tokenizers::{DecodeOptions, EncodeOptions, Tokenizer};
 
 const MAX_TOKENS: usize = 1024;
 
@@ -14,7 +14,7 @@ pub struct BartTokenizer {
 impl BartTokenizer {
     pub fn new(model_dir: &Path) -> Result<Self, FilterError> {
         let path = model_dir.join("tokenizer.json");
-        let inner = Tokenizer::from_file(&path).map_err(|e| {
+        let inner = tokenizers::from_file(&path).map_err(|e| {
             FilterError::Tokenizer(format!("Failed to load tokenizer from {:?}: {}", path, e))
         })?;
         Ok(Self { inner })
@@ -23,24 +23,32 @@ impl BartTokenizer {
     /// Encode a string into token IDs.
     /// Adds BOS/EOS tokens and truncates to MAX_TOKENS to prevent ONNX shape panics.
     pub fn encode(&self, text: &str) -> FilterResult<TokenIds> {
-        let mut encoding = self.inner.encode(text, true).map_err(|e| {
-            FilterError::Tokenizer(format!("Failed to encode text: {}", e))
-        })?;
+        let options = EncodeOptions::default(); // add_special_tokens = true by default
+        let encodings = self
+            .inner
+            .encode(text, &options)
+            .wait()
+            .map_err(|e| FilterError::Tokenizer(format!("Failed to encode text: {}", e)))?;
 
-        // Ensure the sequence doesn't exceed BART's maximum length.
-        encoding.truncate(MAX_TOKENS, 0, tokenizers::TruncationDirection::Right);
-
-        let ids: Vec<i64> = encoding.get_ids().iter().map(|&x| x as i64).collect();
+        let ids: Vec<i64> = encodings[0]
+            .ids()
+            .iter()
+            .take(MAX_TOKENS)
+            .map(|&x| x as i64)
+            .collect();
         Ok(TokenIds(ids))
     }
 
     /// Encode a string WITHOUT special tokens (used for building the Trie).
     pub fn encode_no_special(&self, text: &str) -> FilterResult<TokenIds> {
-        let encoding = self.inner.encode(text, false).map_err(|e| {
+        let mut options = EncodeOptions::default();
+        options.add_special_tokens = false;
+
+        let encodings = self.inner.encode(text, &options).wait().map_err(|e| {
             FilterError::Tokenizer(format!("Failed to encode text (no special): {}", e))
         })?;
 
-        let ids: Vec<i64> = encoding.get_ids().iter().map(|&x| x as i64).collect();
+        let ids: Vec<i64> = encodings[0].ids().iter().map(|&x| x as i64).collect();
         Ok(TokenIds(ids))
     }
 
@@ -49,7 +57,7 @@ impl BartTokenizer {
     pub fn decode(&self, ids: &TokenIds) -> FilterResult<String> {
         let u32_ids: Vec<u32> = ids.0.iter().map(|&x| x as u32).collect();
         self.inner
-            .decode(&u32_ids, true)
+            .decode(&u32_ids, &DecodeOptions::default())
             .map_err(|e| FilterError::Tokenizer(format!("Failed to decode tokens: {}", e)))
     }
 

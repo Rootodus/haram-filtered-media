@@ -4,12 +4,12 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::thread;
 
-use crossbeam_channel::{bounded, Receiver, Sender};
+use crossbeam_channel::{Receiver, Sender, bounded};
 use eframe::egui::{self, CentralPanel, Ui};
 use parking_lot::Mutex;
 
 use hfm_text_filter::filter::BartDetoxFilter;
-use hfm_text_filter::server::{run_server, AppState};
+use hfm_text_filter::server::{AppState, run_server};
 
 /// Commands sent from the UI to the background server thread.
 enum ServerCommand {
@@ -62,15 +62,15 @@ impl ServerApp {
     fn start_server(&mut self) {
         let (status_tx, status_rx) = bounded(16);
         let (cmd_tx, cmd_rx) = bounded(16);
-        
+
         self.state = UiServerState::Loading;
         let port = self.port;
-        
+
         let handle = thread::Builder::new()
             .name("server-manager".to_string())
             .spawn(move || {
                 status_tx.send(ServerStatus::LoadingModel).unwrap();
-                
+
                 let (model_dir, words) = match Self::resolve_paths() {
                     Ok(res) => res,
                     Err(e) => {
@@ -82,7 +82,9 @@ impl ServerApp {
                 let filter = match BartDetoxFilter::new(&model_dir, words, 128, 2, 2) {
                     Ok(f) => f,
                     Err(e) => {
-                        status_tx.send(ServerStatus::Error(format!("Failed to load model: {}", e))).unwrap();
+                        status_tx
+                            .send(ServerStatus::Error(format!("Failed to load model: {}", e)))
+                            .unwrap();
                         return;
                     }
                 };
@@ -94,7 +96,9 @@ impl ServerApp {
                 let rt = match tokio::runtime::Runtime::new() {
                     Ok(rt) => rt,
                     Err(e) => {
-                        status_tx.send(ServerStatus::Error(format!("Tokio error: {}", e))).unwrap();
+                        status_tx
+                            .send(ServerStatus::Error(format!("Tokio error: {}", e)))
+                            .unwrap();
                         return;
                     }
                 };
@@ -104,7 +108,12 @@ impl ServerApp {
                     let listener = match tokio::net::TcpListener::bind(&addr).await {
                         Ok(l) => l,
                         Err(e) => {
-                            status_tx.send(ServerStatus::Error(format!("Failed to bind to {}: {}", addr, e))).unwrap();
+                            status_tx
+                                .send(ServerStatus::Error(format!(
+                                    "Failed to bind to {}: {}",
+                                    addr, e
+                                )))
+                                .unwrap();
                             return;
                         }
                     };
@@ -197,12 +206,18 @@ impl ServerApp {
                         }
                     }
                     UiServerState::Loading => {
-                        ui.colored_label(egui::Color32::YELLOW, "Status: Loading model... (this may take a few seconds)");
+                        ui.colored_label(
+                            egui::Color32::YELLOW,
+                            "Status: Loading model... (this may take a few seconds)",
+                        );
                         ui.add_space(20.0);
                         // No button while loading
                     }
                     UiServerState::Running => {
-                        ui.colored_label(egui::Color32::GREEN, format!("Status: Server is running on port {}", self.port));
+                        ui.colored_label(
+                            egui::Color32::GREEN,
+                            format!("Status: Server is running on port {}", self.port),
+                        );
                         ui.add_space(20.0);
                         if ui.button("Stop Server").clicked() {
                             self.stop_server();
@@ -224,10 +239,11 @@ impl ServerApp {
 impl eframe::App for ServerApp {
     fn ui(&mut self, ui: &mut Ui, _frame: &mut eframe::Frame) {
         self.poll_status();
-        
+
         // If the server is active (Loading or Running), request frequent repaints
         if matches!(self.state, UiServerState::Loading | UiServerState::Running) {
-            ui.ctx().request_repaint_after(std::time::Duration::from_millis(100));
+            ui.ctx()
+                .request_repaint_after(std::time::Duration::from_millis(100));
         }
 
         self.render_ui(ui);

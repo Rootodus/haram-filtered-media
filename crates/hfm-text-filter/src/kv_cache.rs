@@ -26,22 +26,58 @@ pub struct PopulatedCache {
 
 // The exact ONNX output names for the 6 layers (BART-base has 6 decoder layers).
 const OUTPUT_NAMES: [&str; 24] = [
-    "present.0.decoder.key",   "present.0.decoder.value",   "present.0.encoder.key",   "present.0.encoder.value",
-    "present.1.decoder.key",   "present.1.decoder.value",   "present.1.encoder.key",   "present.1.encoder.value",
-    "present.2.decoder.key",   "present.2.decoder.value",   "present.2.encoder.key",   "present.2.encoder.value",
-    "present.3.decoder.key",   "present.3.decoder.value",   "present.3.encoder.key",   "present.3.encoder.value",
-    "present.4.decoder.key",   "present.4.decoder.value",   "present.4.encoder.key",   "present.4.encoder.value",
-    "present.5.decoder.key",   "present.5.decoder.value",   "present.5.encoder.key",   "present.5.encoder.value",
+    "present.0.decoder.key",
+    "present.0.decoder.value",
+    "present.0.encoder.key",
+    "present.0.encoder.value",
+    "present.1.decoder.key",
+    "present.1.decoder.value",
+    "present.1.encoder.key",
+    "present.1.encoder.value",
+    "present.2.decoder.key",
+    "present.2.decoder.value",
+    "present.2.encoder.key",
+    "present.2.encoder.value",
+    "present.3.decoder.key",
+    "present.3.decoder.value",
+    "present.3.encoder.key",
+    "present.3.encoder.value",
+    "present.4.decoder.key",
+    "present.4.decoder.value",
+    "present.4.encoder.key",
+    "present.4.encoder.value",
+    "present.5.decoder.key",
+    "present.5.decoder.value",
+    "present.5.encoder.key",
+    "present.5.encoder.value",
 ];
 
 // The exact ONNX input names for the next generation step.
 const INPUT_NAMES: [&str; 24] = [
-    "past_key_values.0.decoder.key",   "past_key_values.0.decoder.value",   "past_key_values.0.encoder.key",   "past_key_values.0.encoder.value",
-    "past_key_values.1.decoder.key",   "past_key_values.1.decoder.value",   "past_key_values.1.encoder.key",   "past_key_values.1.encoder.value",
-    "past_key_values.2.decoder.key",   "past_key_values.2.decoder.value",   "past_key_values.2.encoder.key",   "past_key_values.2.encoder.value",
-    "past_key_values.3.decoder.key",   "past_key_values.3.decoder.value",   "past_key_values.3.encoder.key",   "past_key_values.3.encoder.value",
-    "past_key_values.4.decoder.key",   "past_key_values.4.decoder.value",   "past_key_values.4.encoder.key",   "past_key_values.4.encoder.value",
-    "past_key_values.5.decoder.key",   "past_key_values.5.decoder.value",   "past_key_values.5.encoder.key",   "past_key_values.5.encoder.value",
+    "past_key_values.0.decoder.key",
+    "past_key_values.0.decoder.value",
+    "past_key_values.0.encoder.key",
+    "past_key_values.0.encoder.value",
+    "past_key_values.1.decoder.key",
+    "past_key_values.1.decoder.value",
+    "past_key_values.1.encoder.key",
+    "past_key_values.1.encoder.value",
+    "past_key_values.2.decoder.key",
+    "past_key_values.2.decoder.value",
+    "past_key_values.2.encoder.key",
+    "past_key_values.2.encoder.value",
+    "past_key_values.3.decoder.key",
+    "past_key_values.3.decoder.value",
+    "past_key_values.3.encoder.key",
+    "past_key_values.3.encoder.value",
+    "past_key_values.4.decoder.key",
+    "past_key_values.4.decoder.value",
+    "past_key_values.4.encoder.key",
+    "past_key_values.4.encoder.value",
+    "past_key_values.5.decoder.key",
+    "past_key_values.5.decoder.value",
+    "past_key_values.5.encoder.key",
+    "past_key_values.5.encoder.value",
 ];
 
 impl PopulatedCache {
@@ -58,9 +94,9 @@ impl PopulatedCache {
             tensor_vec.push(tensor);
         }
 
-        let tensors: [Value; 24] = tensor_vec.try_into().map_err(|_| {
-            FilterError::Internal("Cache array size mismatch".to_string())
-        })?;
+        let tensors: [Value; 24] = tensor_vec
+            .try_into()
+            .map_err(|_| FilterError::Internal("Cache array size mismatch".to_string()))?;
 
         Ok(Self { tensors })
     }
@@ -118,7 +154,12 @@ impl PopulatedCache {
     /// Format the cached tensors into a named list for the ONNX inputs.
     /// Borrows `self` so the encoder tensors remain accessible after `run()`
     /// returns (they are needed again for `update_from_past_outputs`).
-    pub fn build_inputs(&self) -> Vec<(std::borrow::Cow<'static, str>, ort::session::SessionInputValue<'_>)> {
+    pub fn build_inputs(
+        &self,
+    ) -> Vec<(
+        std::borrow::Cow<'static, str>,
+        ort::session::SessionInputValue<'_>,
+    )> {
         INPUT_NAMES
             .iter()
             .copied()

@@ -4,8 +4,8 @@ use std::path::{Path, PathBuf};
 
 /// Reads a banned words file, stripping empty lines and comments (lines starting with '#').
 pub fn parse_banned_words(path: &Path) -> Result<Vec<String>, String> {
-    let content = std::fs::read_to_string(path)
-        .map_err(|e| format!("Failed to read {:?}: {}", path, e))?;
+    let content =
+        std::fs::read_to_string(path).map_err(|e| format!("Failed to read {:?}: {}", path, e))?;
 
     let words: Vec<String> = content
         .lines()
@@ -15,7 +15,10 @@ pub fn parse_banned_words(path: &Path) -> Result<Vec<String>, String> {
         .collect();
 
     if words.is_empty() {
-        return Err(format!("{:?} contains no valid words (empty or only comments)", path));
+        return Err(format!(
+            "{:?} contains no valid words (empty or only comments)",
+            path
+        ));
     }
 
     Ok(words)
@@ -53,9 +56,10 @@ pub fn resolve_config() -> Result<(PathBuf, Vec<String>), String> {
     let mut candidates = Vec::new();
 
     if let Ok(exe) = std::env::current_exe()
-        && let Some(parent) = exe.parent() {
-            candidates.push(parent.to_path_buf());
-        }
+        && let Some(parent) = exe.parent()
+    {
+        candidates.push(parent.to_path_buf());
+    }
 
     if let Ok(cwd) = std::env::current_dir() {
         candidates.push(cwd);
@@ -86,7 +90,11 @@ mod tests {
     fn test_parse_banned_words_with_comments_and_blanks() {
         let dir = tempdir().unwrap();
         let path = dir.path().join("banned.txt");
-        fs::write(&path, "# This is a comment\n\nword1\n  word2  \n# Another comment\nword3\n").unwrap();
+        fs::write(
+            &path,
+            "# This is a comment\n\nword1\n  word2  \n# Another comment\nword3\n",
+        )
+        .unwrap();
 
         let words = parse_banned_words(&path).unwrap();
         assert_eq!(words, vec!["word1", "word2", "word3"]);

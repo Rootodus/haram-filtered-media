@@ -33,8 +33,10 @@ ringbuf = "0.5.3"
 thiserror = "2.0.21"
 tracing = "0.1.45"
 tracing-subscriber = { version = "0.3.24", default-features = false }
-tokenizers = { version = "0.23.2", default-features = false, features = [
-    "fancy-regex",
+tokenizers = { version = "1.0.0", default-features = false, features = [
+    "bpe",
+    "convert",
+    "regex",
 ] }
 tokio = "1.54.2"
 axum = "0.8.9"
