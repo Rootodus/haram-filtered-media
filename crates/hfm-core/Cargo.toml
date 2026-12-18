@@ -29,7 +29,7 @@ ort = { workspace = true, features = [
     "ndarray",
     "directml"
 ] }
-# Image processing (used by PPHumanSeg preprocessing)
+# Image processing (currently not used)
 fast_image_resize = { workspace = true, features = ["std"] }
 
 [dev-dependencies]
