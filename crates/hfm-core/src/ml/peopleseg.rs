@@ -299,10 +299,16 @@ impl VideoFilter for PeopleSegFilter {
         }
 
         // Fused loop: upscale + blackout in one pass
-        assert!(orig_w > 0 && orig_h > 0);
-        assert_eq!(src_y_map.len(), orig_h);
-        assert_eq!(src_x_map.len(), orig_w);
-        assert_eq!(rgba.len(), orig_w * orig_h * 4);
+        anyhow::ensure!(
+            orig_w > 0 && orig_h > 0,
+            "Invalid frame dimensions: {orig_w}x{orig_h}"
+        );
+        anyhow::ensure!(src_y_map.len() == orig_h, "src_y_map length mismatch");
+        anyhow::ensure!(src_x_map.len() == orig_w, "src_x_map length mismatch");
+        anyhow::ensure!(
+            rgba.len() == orig_w * orig_h * 4,
+            "RGBA buffer length mismatch"
+        );
         for (&src_y, dst_row) in src_y_map.iter().zip(rgba.chunks_exact_mut(orig_w * 4)) {
             let src_row = src_y * model_w;
             for (&src_x, px) in src_x_map.iter().zip(dst_row.as_chunks_mut::<4>().0) {
