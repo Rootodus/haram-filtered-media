@@ -22,6 +22,8 @@ ort = { version = "2.0.0-rc.15", default-features = false, features = [
 ] }
 pollster = "1.0.3"
 rfd = "0.18.0"
+# UI & Graphics — intentionally held at wgpu 30 / egui 0.36 until egui-wgpu
+# aligns with wgpu 31 (avoids duplicating the wgpu stack and unnecessary UI churn).
 wgpu = { version = "30.0.2", default-features = false }
 winit = { version = "0.30.13", default-features = false }
 egui = "0.36.2"
