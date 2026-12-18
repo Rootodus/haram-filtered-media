@@ -1,11 +1,10 @@
-Haram-Filtered Media: Remove haram content from video and audio locally (text and online content are not yet supported).
+Haram-Filtered Media: Remove haram content from video, audio, and web text locally (all components are currently works in progress).
 
-- crates/hfm-core: a lib that is intended to be used by hfm-player (and potentially hfm-reader).
-- crates/hfm-player: video player (plan is to also support YouTube videos and online videos).
-- crates/hfm-reader (not done yet): text reader (plan may be also to support website text).
-- crates/hfm-web (archived, and potentially abandoned): was planned to be used for web content (video, audio, and text), but hfm-player and hfm-reader can replicate that, making this potentially not needed, also because this has complexity that may not be needed.
-
-Question is whether hfm-player and hfm-reader should be separate, or be one single app. Perhaps it is best if they are separate.
+- crates/hfm-core (WIP): core media processing library for video person blackout and music removal, intended to be used by hfm-player.
+- crates/hfm-player (WIP): video and audio player (plan is to also support YouTube videos and online videos).
+- crates/hfm-text-filter (WIP): local WebSocket server and control app for filtering/detoxifying text using an on-device BART ONNX model.
+- extensions/hfm-text-filter (WIP): browser extension that connects to hfm-text-filter to filter webpage text.
+- xtask (WIP): build and packaging tool for downloading models/runtimes and creating release bundles.
 
 ## License
 Licensed under either of:
