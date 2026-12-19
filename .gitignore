@@ -16,6 +16,7 @@ fallbacks/
 *.mp4
 *.wav
 *.zip
+*.tar.*
 repomix-output.*
 temp.txt
 _temp.txt
