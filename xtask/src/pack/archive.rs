@@ -47,6 +47,9 @@ fn create_zip(src_dir: &Path, archive_path: &Path) -> Result<()> {
         let entry = entry?;
         let path = entry.path();
         let name = path.strip_prefix(src_dir)?;
+        if name.as_os_str().is_empty() {
+            continue;
+        }
         if path.is_file() {
             zip.start_file(name.to_str().unwrap(), options)?;
             let mut f = File::open(path)?;
@@ -71,6 +74,9 @@ fn create_tar_gz(src_dir: &Path, archive_path: &Path) -> Result<()> {
         let entry = entry?;
         let path = entry.path();
         let name = path.strip_prefix(src_dir)?;
+        if name.as_os_str().is_empty() {
+            continue;
+        }
         if path.is_file() {
             tar.append_file(name, &mut File::open(path)?)?;
         } else {

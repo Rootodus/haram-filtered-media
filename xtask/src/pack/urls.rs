@@ -1,9 +1,12 @@
-//! Centralized URL generation for OpenVINO and ML models.
+//! Centralized URL generation for OpenVINO, ML models, and streaming tools.
 
 use anyhow::{Result, bail};
 use std::env;
 
 pub const OPENVINO_VERSION: &str = "2025.4.1";
+pub const YTDLP_VERSION: &str = "2026.12.12";
+pub const QJS_VERSION: &str = "v0.18.0";
+
 pub const PPHUMANSEG_MODEL_URL: &str = "https://huggingface.co/opencv/human_segmentation_pphumanseg/resolve/main/human_segmentation_pphumanseg_2023mar.onnx?download=true";
 pub const HTDEMUCS_MODEL_URL: &str = "https://huggingface.co/StemSplitio/htdemucs-ft-vocals-onnx/resolve/main/htdemucs_ft_vocals_fp16weights.onnx?download=true";
 
@@ -15,7 +18,7 @@ pub fn openvino_url() -> Result<String> {
             OPENVINO_VERSION, OPENVINO_VERSION
         )),
         "linux" => Ok(format!(
-            "https://storage.openvinotoolkit.org/repositories/openvino/packages/{}/ubuntu22/openvino_toolkit_ubuntu22_{}.20426.82bbf0292c5_x86_64.tgz",
+            "https://storage.openvinotoolkit.org/repositories/openvino/packages/{}/linux/openvino_toolkit_ubuntu22_{}.20426.82bbf0292c5_x86_64.tgz",
             OPENVINO_VERSION, OPENVINO_VERSION
         )),
         "macos" => Ok(format!(
@@ -26,15 +29,47 @@ pub fn openvino_url() -> Result<String> {
     }
 }
 
+pub fn ytdlp_url() -> Result<String> {
+    let os = env::consts::OS;
+    let asset = match os {
+        "windows" => "yt-dlp.exe",
+        "linux" => "yt-dlp_linux",
+        "macos" => "yt-dlp_macos",
+        _ => bail!("yt-dlp standalone binary not configured for {}", os),
+    };
+    Ok(format!(
+        "https://github.com/yt-dlp/yt-dlp/releases/download/{}/{}",
+        YTDLP_VERSION, asset
+    ))
+}
+
+pub fn qjs_url() -> Result<String> {
+    let os = env::consts::OS;
+    let arch = env::consts::ARCH;
+    let asset = match (os, arch) {
+        ("windows", _) => "qjs-windows-x86_64.exe",
+        ("linux", _) => "qjs-linux-x86_64",
+        ("macos", "aarch64") => "qjs-darwin-arm64",
+        ("macos", _) => "qjs-darwin-x86_64",
+        _ => bail!("QuickJS-NG not configured for {}-{}", os, arch),
+    };
+    Ok(format!(
+        "https://github.com/quickjs-ng/quickjs/releases/download/{}/{}",
+        QJS_VERSION, asset
+    ))
+}
+
 /// Check all URLs for the current platform.
 pub fn check_urls() -> Result<()> {
     println!(
-        "Checking URLs for current platform (OS: {})",
-        env::consts::OS
+        "Checking URLs for current platform (OS: {}, ARCH: {})",
+        env::consts::OS,
+        env::consts::ARCH
     );
 
-    let ov_url = openvino_url()?;
-    println!("  OpenVINO: {}", ov_url);
+    println!("  OpenVINO:   {}", openvino_url()?);
+    println!("  yt-dlp:     {}", ytdlp_url()?);
+    println!("  QuickJS-NG: {}", qjs_url()?);
 
     println!("URL check complete.");
     Ok(())

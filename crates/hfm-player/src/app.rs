@@ -9,7 +9,6 @@ use crossbeam_channel::{Receiver, unbounded};
 use hfm_core::coordination::{AudioClock, BufferingFlag, PlaybackState, SeekGeneration};
 use hfm_core::pipeline::SeekDelta;
 use parking_lot::Mutex;
-use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
 use std::time::{Duration, Instant};
@@ -170,10 +169,11 @@ impl App {
                                 "{}/../hfm-core/assets/video_with_music.mp4",
                                 env!("CARGO_MANIFEST_DIR")
                             );
-                            PathBuf::from(default_path)
+                            std::path::PathBuf::from(default_path)
                         }
                         #[cfg(feature = "no-default-video")]
                         {
+                            let mut state = state;
                             // No default video in dist mode – show error and go back to Setup.
                             eprintln!("No video selected. Choose a video file.");
                             state.mode = AppMode::Setup;

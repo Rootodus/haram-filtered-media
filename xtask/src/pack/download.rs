@@ -93,5 +93,6 @@ pub fn clean() -> Result<()> {
 pub fn prepare_cache() -> Result<()> {
     let cache = cache_dir();
     ensure_dir(&cache.join("openvino"))?;
+    ensure_dir(&cache.join("ytdlp"))?;
     Ok(())
 }

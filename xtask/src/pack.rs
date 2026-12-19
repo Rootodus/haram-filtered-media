@@ -10,6 +10,7 @@ mod download;
 mod models;
 mod openvino;
 mod urls;
+mod ytdlp;
 
 pub use config::{CrateConfig, PLAYER_FEATURES, get_config};
 
@@ -27,6 +28,9 @@ pub fn run(config: &CrateConfig) -> Result<()> {
     }
     if config.needs_models {
         models::prepare_models(config)?;
+    }
+    if config.needs_ytdlp {
+        ytdlp::prepare_ytdlp(config)?;
     }
 
     bundle::bundle_binary(config)?;

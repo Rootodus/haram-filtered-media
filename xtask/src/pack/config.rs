@@ -25,6 +25,8 @@ pub struct CrateConfig {
     pub needs_openvino: bool,
     /// Whether this crate needs the ONNX models.
     pub needs_models: bool,
+    /// Whether this crate needs yt-dlp + QuickJS-NG bundled.
+    pub needs_ytdlp: bool,
 }
 
 impl CrateConfig {
@@ -62,6 +64,7 @@ pub fn get_config(name: &str) -> Result<&'static CrateConfig> {
             archive_prefix: "hfm-player",
             needs_openvino: true,
             needs_models: true,
+            needs_ytdlp: true,
         }),
         // Add future crates here, e.g.:
         // "hfm-cli" => Ok(&CrateConfig {
@@ -73,6 +76,7 @@ pub fn get_config(name: &str) -> Result<&'static CrateConfig> {
         //     archive_prefix: "hfm-cli",
         //     needs_openvino: false,
         //     needs_models: false,
+        //     needs_ytdlp: false,
         // }),
         _ => bail!("Unknown crate for packaging: {}", name),
     }
