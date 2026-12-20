@@ -1,0 +1,19 @@
+[groups]
+1 = ["crates/hfm-text-filter", "extensions/hfm-text-filter"]
+2 = ["crates/hfm-core", "crates/hfm-player"]
+all = [
+    "crates/hfm-core",
+    "crates/hfm-player",
+    "crates/hfm-text-filter",
+    "extensions/hfm-text-filter",
+    "xtask",
+]
+
+[defaults.rust]
+check = "rtk cargo check --all-targets"
+fix = "cargo fix --allow-dirty --broken-code --keep-going -q"
+test = "rtk cargo test"
+
+[defaults.ts]
+check = "rtk npx wxt prepare && rtk tsc --noEmit"
+test = "rtk npm test"
