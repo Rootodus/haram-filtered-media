@@ -275,7 +275,7 @@ impl OxideSource {
         Ok(())
     }
 
-    fn pump_step(&mut self) -> Result<(), String> {
+    fn pump_muxed_step(&mut self) -> Result<(), String> {
         match self.dmx.next_packet() {
             Ok(pkt) => {
                 if pkt.stream_index == self.video_idx {
@@ -302,11 +302,59 @@ impl OxideSource {
                 let _ = self.drain_video_frames();
                 if let Some(audio) = self.audio.as_mut() {
                     let _ = audio.dec.flush();
+                    audio.eos = true;
                 }
                 let _ = self.drain_audio_frames();
                 self.eos = true;
             }
             Err(e) => return Err(format!("Demux error: {:?}", e)),
+        }
+        Ok(())
+    }
+
+    fn pump_split_video_step(&mut self) -> Result<(), String> {
+        match self.dmx.next_packet() {
+            Ok(pkt) => {
+                if pkt.stream_index == self.video_idx {
+                    self.video_dec
+                        .send_packet(&pkt)
+                        .map_err(|e| format!("send_packet failed: {:?}", e))?;
+                    self.drain_video_frames()?;
+                }
+            }
+            Err(Error::Eof) => {
+                let _ = self.video_dec.flush();
+                let _ = self.drain_video_frames();
+                self.eos = true;
+            }
+            Err(e) => return Err(format!("Video demux error: {:?}", e)),
+        }
+        Ok(())
+    }
+
+    fn pump_split_audio_step(&mut self) -> Result<(), String> {
+        let Some(audio) = self.audio.as_mut() else {
+            return Ok(());
+        };
+        let Some(a_dmx) = audio.dmx.as_mut() else {
+            return Ok(());
+        };
+        match a_dmx.next_packet() {
+            Ok(pkt) => {
+                if pkt.stream_index == audio.idx {
+                    audio
+                        .dec
+                        .send_packet(&pkt)
+                        .map_err(|e| format!("audio send_packet failed: {:?}", e))?;
+                    self.drain_audio_frames()?;
+                }
+            }
+            Err(Error::Eof) => {
+                let _ = audio.dec.flush();
+                audio.eos = true;
+                self.drain_audio_frames()?;
+            }
+            Err(e) => return Err(format!("Audio demux error: {:?}", e)),
         }
         Ok(())
     }
@@ -455,8 +503,14 @@ impl MediaSource for OxideSource {
     }
 
     fn try_pull_video_frame(&mut self, _timeout: Duration) -> Option<(Vec<u8>, u64)> {
+        let is_split = self.audio.as_ref().is_some_and(|a| a.dmx.is_some());
         while self.video_out.is_empty() && !self.eos {
-            if let Err(e) = self.pump_step() {
+            let res = if is_split {
+                self.pump_split_video_step()
+            } else {
+                self.pump_muxed_step()
+            };
+            if let Err(e) = res {
                 eprintln!("[OXIDEAV] {}", e);
                 self.eos = true;
                 break;
@@ -466,11 +520,24 @@ impl MediaSource for OxideSource {
     }
 
     fn try_pull_audio_frame(&mut self, _timeout: Duration) -> Option<(Vec<f32>, u64)> {
-        while self.audio_out.is_empty() && !self.eos {
-            if let Err(e) = self.pump_step() {
-                eprintln!("[OXIDEAV] {}", e);
-                self.eos = true;
-                break;
+        let is_split = self.audio.as_ref().is_some_and(|a| a.dmx.is_some());
+        if is_split {
+            while self.audio_out.is_empty() && self.audio.as_ref().is_some_and(|a| !a.eos) {
+                if let Err(e) = self.pump_split_audio_step() {
+                    eprintln!("[OXIDEAV] {}", e);
+                    if let Some(audio) = self.audio.as_mut() {
+                        audio.eos = true;
+                    }
+                    break;
+                }
+            }
+        } else {
+            while self.audio_out.is_empty() && !self.eos {
+                if let Err(e) = self.pump_muxed_step() {
+                    eprintln!("[OXIDEAV] {}", e);
+                    self.eos = true;
+                    break;
+                }
             }
         }
         self.audio_out.pop_front()
@@ -481,7 +548,11 @@ impl MediaSource for OxideSource {
     }
 
     fn is_audio_eos(&self) -> bool {
-        self.audio.is_none() || (self.eos && self.audio_out.is_empty())
+        match &self.audio {
+            None => true,
+            Some(a) if a.dmx.is_some() => a.eos && self.audio_out.is_empty(),
+            Some(_) => self.eos && self.audio_out.is_empty(),
+        }
     }
 
     fn seek(&mut self, delta_ns: i64) -> Result<(), String> {
@@ -516,6 +587,13 @@ impl MediaSource for OxideSource {
             .map_err(|e| format!("Video decoder reset failed: {:?}", e))?;
 
         if let Some(audio) = self.audio.as_mut() {
+            if let Some(a_dmx) = audio.dmx.as_mut() {
+                let audio_target_pts = TimeBase::NANOS.rescale(landed_ns as i64, audio.tb);
+                a_dmx
+                    .seek_to(audio.idx, audio_target_pts)
+                    .map_err(|e| format!("Audio seek failed: {:?}", e))?;
+            }
+            audio.eos = false;
             audio.last_pts_ns = landed_ns;
             audio
                 .dec
