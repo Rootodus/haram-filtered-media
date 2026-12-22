@@ -15,7 +15,8 @@ use std::fs::File;
 use std::path::Path;
 use std::time::Duration;
 use crate::ytdlp::{ResolvedMedia, ResolvedStreams};
-use oxideav::core::registry::source::SourceOutput;
+use oxideav::core::registry::container::ReadSeek;
+use oxideav::core::registry::source::{BytesSource, SourceOutput};
 use std::path::PathBuf;
 
 /// Input source passed into `OxideSource` and `PipelineManager`.
@@ -25,12 +26,26 @@ pub enum MediaInput {
     Stream(ResolvedMedia),
 }
 
+struct BytesAsReadSeek(Box<dyn BytesSource>);
+
+impl std::io::Read for BytesAsReadSeek {
+    fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+        self.0.read(buf)
+    }
+}
+
+impl std::io::Seek for BytesAsReadSeek {
+    fn seek(&mut self, pos: std::io::SeekFrom) -> std::io::Result<u64> {
+        self.0.seek(pos)
+    }
+}
+
 fn open_demuxer_from_uri(
     ctx: &RuntimeContext,
     uri: &str,
     ext_hint: Option<&str>,
 ) -> Result<Box<dyn Demuxer>, String> {
-    let mut bytes_src = match ctx
+    let bytes_src = match ctx
         .sources
         .open(uri)
         .map_err(|e| format!("Failed to open '{}': {:?}", uri, e))?
@@ -39,13 +54,15 @@ fn open_demuxer_from_uri(
         _ => return Err(format!("Unsupported non-byte source for '{}'", uri)),
     };
 
+    let mut reader: Box<dyn ReadSeek> = Box::new(BytesAsReadSeek(bytes_src));
+
     let fmt_name = ctx
         .containers
-        .probe_input(&mut *bytes_src, ext_hint)
+        .probe_input(&mut *reader, ext_hint)
         .map_err(|e| format!("Failed to probe media format: {:?}", e))?;
 
     ctx.containers
-        .open_demuxer(&fmt_name, bytes_src, &ctx.codecs)
+        .open_demuxer(&fmt_name, reader, &ctx.codecs)
         .map_err(|e| format!("Failed to open demuxer ({}): {:?}", fmt_name, e))
 }
 
