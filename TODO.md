@@ -5,7 +5,7 @@
 ## 1. Safety Net & Testing
 > **Testing Scope:** Use tests as a regression shield for real playback, not a parser-level perfection checklist. Prioritize user-visible bugs (crashes, deadlocks, A/V desync, stream URL parsing); quarantine harmless or synthetic edge cases with `#[ignore = "..."]` instead of making risky pipeline edits.
 
-- [ ] **Add targeted unit, property, & mutation tests:** Cover pure state machines and invariants in `SEMANTICS.md` (`MediaBuffer` flush/seek epochs, `SyncState` A/V clock math, `ytdlp` JSON parsing, and text Trie/regex masking) using `proptest` where appropriate. Keep heavy ONNX inference tests `#[ignore]` so `cargo test` and `cargo-mutants` stay fast.
+- [x] **Add targeted unit, property, & mutation tests:** Cover pure state machines and invariants in `SEMANTICS.md` (`MediaBuffer` flush/seek epochs, `SyncState` A/V clock math, `ytdlp` JSON parsing, and text Trie/regex masking) using `proptest` where appropriate. Keep heavy ONNX inference tests `#[ignore]` so `cargo test` and `cargo-mutants` stay fast.
 
 ## 2. Measurement & ML Upgrades (`hfm-media`, `hfm-ml`)
 - [ ] **Profile ML & A/V latency:** Benchmark 0-ML, video-only, audio-only, and full-ML pipelines (`flamegraph` / `criterion`) to establish a baseline.
