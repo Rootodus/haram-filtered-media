@@ -255,7 +255,7 @@ if state.search_open {
                                     "{}  •  {}",
                                     item.channel, item.duration_label
                                 ))
-                                .small()
+                                .size(12.0)
                                 .weak(),
                             );
                         });
