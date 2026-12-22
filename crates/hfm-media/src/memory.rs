@@ -226,4 +226,29 @@ mod tests {
         let total: usize = handles.into_iter().map(|h| h.join().unwrap()).sum();
         assert!(total > 0);
     }
+
+    #[test]
+    fn test_pool_exhaustion_and_double_discard_safety() {
+        const SIZE: usize = 64;
+        let pool = SlotPool::<SIZE>::new(2);
+
+        let s0 = pool.try_claim().unwrap();
+        let s1 = pool.try_claim().unwrap();
+        assert!(pool.try_claim().is_none(), "Pool should be exhausted");
+
+        pool.set_pts_ns(s0, 123_456);
+        pool.set_seek_gen(s0, 7);
+        assert_eq!(pool.get_pts_ns(s0), 123_456);
+        assert_eq!(pool.get_seek_gen(s0), 7);
+
+        // Discarding s0 twice must not push duplicate indices onto the free list.
+        pool.discard_slot(s0);
+        pool.discard_slot(s0);
+
+        let s0_reclaimed = pool.try_claim().unwrap();
+        assert!(pool.try_claim().is_none(), "Duplicate free entry detected");
+
+        pool.discard_slot(s1);
+        pool.discard_slot(s0_reclaimed);
+    }
 }

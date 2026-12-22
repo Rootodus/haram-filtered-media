@@ -46,6 +46,9 @@ winit = { workspace = true, features = ["x11", "wayland", "rwh_06"] }
 [build-dependencies]
 naga = { workspace = true, features = ["wgsl-in"] }
 
+[dev-dependencies]
+proptest = { workspace = true }
+
 [features]
 default = []
 only-gui-no-console = [] # enables GUI-only mode (no console on Windows)
