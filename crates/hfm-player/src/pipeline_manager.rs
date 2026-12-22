@@ -3,7 +3,7 @@
 use crate::audio_output::spawn_audio_output;
 use crate::config::*;
 use crate::media_source::MediaSource;
-use crate::oxide_source::OxideSource;
+use crate::oxide_source::{MediaInput, OxideSource};
 use crossbeam_channel::{Receiver, Sender, bounded};
 use hfm_core::coordination::{AudioClock, BufferingFlag, PlaybackState, SeekGeneration};
 use hfm_core::media_messages::{ProcessedAudioChunk, RawAudioChunk, RawVideoFrame};
@@ -376,7 +376,7 @@ impl PipelineManager {
 
     pub fn restart(
         &mut self,
-        video_path: PathBuf,
+        input: MediaInput,
         video_backend: crate::gui::Backend,
         audio_backend: crate::gui::Backend,
         filter_enabled: bool,
@@ -390,9 +390,8 @@ impl PipelineManager {
         self.source_eos.store(false, Ordering::Release);
 
         // 1. Create media source and query duration + audio presence BEFORE moving it into media-pump
-        let path_str = video_path.to_string_lossy();
         let source: Box<dyn MediaSource> = Box::new(
-            OxideSource::new(&path_str)
+            OxideSource::open(&input)
                 .map_err(|e| format!("Failed to create OxideAV source: {}", e))?,
         );
         let duration = source.duration_ns().unwrap_or(0);

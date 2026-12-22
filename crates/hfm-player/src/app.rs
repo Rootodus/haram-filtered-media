@@ -2,6 +2,7 @@
 
 use crate::config::*;
 use crate::gui::{AppMode, AppState, Bridge, GuiCommand};
+use crate::oxide_source::MediaInput;
 use crate::pipeline_manager::PipelineManager;
 use crate::pts_offset::SyncState;
 use crate::renderer::Renderer;
@@ -203,7 +204,7 @@ impl App {
                 };
 
                 match self.pipeline_manager.restart(
-                    video_path,
+                    MediaInput::File(video_path),
                     video_backend,
                     audio_backend,
                     filter_enabled,
