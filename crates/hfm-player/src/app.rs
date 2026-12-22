@@ -142,12 +142,30 @@ impl App {
                 self.state.lock().is_resolving_url = false;
                 match result {
                     Ok(media) => {
-                        self.state.lock().resolved_media = Some(media.clone());
+                        {
+                            let mut state = self.state.lock();
+                            state.log_lines.push(format!("Loaded: {}", media.title));
+                            state.resolved_media = Some(media.clone());
+                        }
                         self.start_pipeline_with_input(MediaInput::Stream(media));
                     }
                     Err(e) => {
                         eprintln!("Stream resolve failed: {}", e);
                         self.state.lock().log_lines.push(e);
+                    }
+                }
+            }
+            GuiCommand::SearchCompleted(result) => {
+                let mut state = self.state.lock();
+                state.is_searching = false;
+                match result {
+                    Ok(results) => {
+                        state.search_results = results;
+                        state.search_error = None;
+                    }
+                    Err(e) => {
+                        eprintln!("YouTube search failed: {}", e);
+                        state.search_error = Some(e);
                     }
                 }
             }
