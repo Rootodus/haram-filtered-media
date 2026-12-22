@@ -4,9 +4,9 @@
 use crate::buffer::{MediaBuffer, Pts, VideoFrame};
 use crate::coordination::{PlaybackState, SeekGeneration};
 use crate::memory::{PackedIndex, SlotPool};
-use hfm_ml::VideoFilter;
 use crate::ml::PeopleSegFilter;
 use crossbeam_channel::{Receiver, Sender, bounded};
+use hfm_ml::VideoFilter;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
 use std::thread;
@@ -426,7 +426,10 @@ mod tests {
     fn wait_until<F: Fn() -> bool>(cond: F) {
         let deadline = Instant::now() + Duration::from_secs(2);
         while !cond() {
-            assert!(Instant::now() < deadline, "Timed out waiting for pipeline condition");
+            assert!(
+                Instant::now() < deadline,
+                "Timed out waiting for pipeline condition"
+            );
             thread::sleep(Duration::from_millis(2));
         }
     }
@@ -438,8 +441,12 @@ mod tests {
         let generation = Arc::new(SeekGeneration::new());
         let playback_state = Arc::new(AtomicU8::new(PlaybackState::Playing as u8));
 
-        frames.lock().push_back(PullOutcome::Frame(blank_frame(), 1_000));
-        frames.lock().push_back(PullOutcome::Frame(blank_frame(), 2_000));
+        frames
+            .lock()
+            .push_back(PullOutcome::Frame(blank_frame(), 1_000));
+        frames
+            .lock()
+            .push_back(PullOutcome::Frame(blank_frame(), 2_000));
 
         let source = MockSource {
             frames: frames.clone(),
@@ -465,15 +472,21 @@ mod tests {
         playback_state.store(PlaybackState::Paused as u8, Ordering::Release);
         thread::sleep(Duration::from_millis(25));
         let pulls_at_pause = pulls.load(Ordering::Acquire);
-        frames.lock().push_back(PullOutcome::Frame(blank_frame(), 3_000));
+        frames
+            .lock()
+            .push_back(PullOutcome::Frame(blank_frame(), 3_000));
         thread::sleep(Duration::from_millis(25));
         assert_eq!(pulls.load(Ordering::Acquire), pulls_at_pause);
         assert_eq!(controller.peek_video_pts(), Some(2_000));
 
         // 3. SEMANTICS #5: Seeking while paused flushes old frames and decodes exactly ONE preview frame.
         frames.lock().clear();
-        frames.lock().push_back(PullOutcome::Frame(blank_frame(), 5_000));
-        frames.lock().push_back(PullOutcome::Frame(blank_frame(), 6_000));
+        frames
+            .lock()
+            .push_back(PullOutcome::Frame(blank_frame(), 5_000));
+        frames
+            .lock()
+            .push_back(PullOutcome::Frame(blank_frame(), 6_000));
 
         let new_gen = controller.flush_for_seek();
         assert_eq!(new_gen, 1);

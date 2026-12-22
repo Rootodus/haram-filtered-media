@@ -181,99 +181,102 @@ fn setup_ui(ui: &mut egui::Ui, state: &mut AppState, bridge: &Bridge) {
                     ui.label("Enter a Stream URL, pick a file, or leave empty for default.");
 
                     ui.add_space(10.0);
-                if let Some(last) = state.log_lines.last() {
-                    ui.add_space(6.0);
-                    ui.colored_label(egui::Color32::from_rgb(230, 90, 90), last);
-                }
-            });
-        });
-    });
-
-if state.search_open {
-    let mut is_open = state.search_open;
-    let mut clicked_url: Option<String> = None;
-
-    egui::Window::new("Search YouTube")
-        .open(&mut is_open)
-        .collapsible(false)
-        .resizable(true)
-        .default_width(520.0)
-        .default_height(380.0)
-        .show(ui.ctx(), |ui| {
-            ui.horizontal(|ui| {
-                let edit = ui.add(
-                    egui::TextEdit::singleline(&mut state.search_query)
-                        .hint_text("Search query...")
-                        .desired_width(380.0),
-                );
-                let submitted = edit.lost_focus()
-                    && ui.input(|i| i.key_pressed(egui::Key::Enter));
-                let search_clicked = ui
-                    .add_enabled(!state.is_searching, egui::Button::new("Search"))
-                    .clicked();
-
-                if (submitted || search_clicked)
-                    && !state.is_searching
-                    && !state.search_query.trim().is_empty()
-                {
-                    state.is_searching = true;
-                    state.search_error = None;
-                    bridge.search_youtube(state.search_query.trim().to_string());
-                }
-            });
-
-            if state.is_searching {
-                ui.add_space(6.0);
-                ui.horizontal(|ui| {
-                    ui.spinner();
-                    ui.label("Searching YouTube...");
-                });
-            }
-
-            if let Some(err) = &state.search_error {
-                ui.add_space(6.0);
-                ui.colored_label(egui::Color32::from_rgb(230, 90, 90), err);
-            }
-
-            ui.add_space(8.0);
-            ui.separator();
-
-            egui::ScrollArea::vertical()
-                .max_height(280.0)
-                .show(ui, |ui| {
-                    for item in &state.search_results {
-                        ui.group(|ui| {
-                            ui.set_width(ui.available_width());
-                            if ui
-                                .selectable_label(false, egui::RichText::new(&item.title).strong())
-                                .clicked()
-                            {
-                                clicked_url = Some(item.url.clone());
-                            }
-                            ui.label(
-                                egui::RichText::new(format!(
-                                    "{}  •  {}",
-                                    item.channel, item.duration_label
-                                ))
-                                .size(12.0)
-                                .weak(),
-                            );
-                        });
-                        ui.add_space(4.0);
+                    if let Some(last) = state.log_lines.last() {
+                        ui.add_space(6.0);
+                        ui.colored_label(egui::Color32::from_rgb(230, 90, 90), last);
                     }
                 });
         });
+    });
 
-    state.search_open = is_open;
+    if state.search_open {
+        let mut is_open = state.search_open;
+        let mut clicked_url: Option<String> = None;
 
-    if let Some(url) = clicked_url {
-        state.search_open = false;
-        state.video_path = None;
-        state.resolved_media = None;
-        state.stream_url = url;
-        bridge.send(super::GuiCommand::ConfirmSetup);
+        egui::Window::new("Search YouTube")
+            .open(&mut is_open)
+            .collapsible(false)
+            .resizable(true)
+            .default_width(520.0)
+            .default_height(380.0)
+            .show(ui.ctx(), |ui| {
+                ui.horizontal(|ui| {
+                    let edit = ui.add(
+                        egui::TextEdit::singleline(&mut state.search_query)
+                            .hint_text("Search query...")
+                            .desired_width(380.0),
+                    );
+                    let submitted =
+                        edit.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
+                    let search_clicked = ui
+                        .add_enabled(!state.is_searching, egui::Button::new("Search"))
+                        .clicked();
+
+                    if (submitted || search_clicked)
+                        && !state.is_searching
+                        && !state.search_query.trim().is_empty()
+                    {
+                        state.is_searching = true;
+                        state.search_error = None;
+                        bridge.search_youtube(state.search_query.trim().to_string());
+                    }
+                });
+
+                if state.is_searching {
+                    ui.add_space(6.0);
+                    ui.horizontal(|ui| {
+                        ui.spinner();
+                        ui.label("Searching YouTube...");
+                    });
+                }
+
+                if let Some(err) = &state.search_error {
+                    ui.add_space(6.0);
+                    ui.colored_label(egui::Color32::from_rgb(230, 90, 90), err);
+                }
+
+                ui.add_space(8.0);
+                ui.separator();
+
+                egui::ScrollArea::vertical()
+                    .max_height(280.0)
+                    .show(ui, |ui| {
+                        for item in &state.search_results {
+                            ui.group(|ui| {
+                                ui.set_width(ui.available_width());
+                                if ui
+                                    .selectable_label(
+                                        false,
+                                        egui::RichText::new(&item.title).strong(),
+                                    )
+                                    .clicked()
+                                {
+                                    clicked_url = Some(item.url.clone());
+                                }
+                                ui.label(
+                                    egui::RichText::new(format!(
+                                        "{}  •  {}",
+                                        item.channel, item.duration_label
+                                    ))
+                                    .size(12.0)
+                                    .weak(),
+                                );
+                            });
+                            ui.add_space(4.0);
+                        }
+                    });
+            });
+
+        state.search_open = is_open;
+
+        if let Some(url) = clicked_url {
+            state.search_open = false;
+            state.video_path = None;
+            state.resolved_media = None;
+            state.stream_url = url;
+            bridge.send(super::GuiCommand::ConfirmSetup);
+        }
     }
-}
 }
 
 fn playback_ui(ui: &mut egui::Ui, state: &mut AppState, bridge: &Bridge) {

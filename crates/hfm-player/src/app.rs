@@ -247,7 +247,9 @@ impl App {
                         let mut state = self.state.lock();
                         if !state.is_resolving_url {
                             state.is_resolving_url = true;
-                            state.log_lines.push(format!("Resolving stream: {stream_url}"));
+                            state
+                                .log_lines
+                                .push(format!("Resolving stream: {stream_url}"));
                             self.bridge.resolve_stream_url(stream_url);
                         }
                     }

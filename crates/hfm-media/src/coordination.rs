@@ -187,7 +187,11 @@ mod tests {
         flag.set(false);
         assert!(!flag.is_buffering());
 
-        for state in [PlaybackState::Stopped, PlaybackState::Paused, PlaybackState::Playing] {
+        for state in [
+            PlaybackState::Stopped,
+            PlaybackState::Paused,
+            PlaybackState::Playing,
+        ] {
             let raw: u8 = state.into();
             assert_eq!(PlaybackState::try_from(raw), Ok(state));
         }
