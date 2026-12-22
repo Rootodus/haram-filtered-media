@@ -11,8 +11,6 @@ use oxideav::core::{
 };
 use oxideav_pixfmt::{ConvertOptions, FrameInfo};
 use std::collections::VecDeque;
-use std::fs::File;
-use std::path::Path;
 use std::time::Duration;
 use crate::ytdlp::{ResolvedMedia, ResolvedStreams};
 use oxideav::core::registry::container::ReadSeek;
@@ -67,10 +65,12 @@ fn open_demuxer_from_uri(
 }
 
 struct AudioTrack {
+    dmx: Option<Box<dyn Demuxer>>,
     idx: u32,
     tb: TimeBase,
     dec: StreamDecoder,
     last_pts_ns: u64,
+    eos: bool,
 }
 
 pub struct OxideSource {
@@ -87,23 +87,40 @@ pub struct OxideSource {
 }
 
 impl OxideSource {
-    pub fn new(path: &str) -> Result<Self, String> {
+    pub fn open(input: &MediaInput) -> Result<Self, String> {
         let mut ctx = RuntimeContext::new();
         oxideav_meta::register_all(&mut ctx);
 
-        let mut file = File::open(path).map_err(|e| format!("Failed to open '{}': {}", path, e))?;
-        let ext = Path::new(path).extension().and_then(|e| e.to_str());
+        match input {
+            MediaInput::File(path) => {
+                let path_str = path.to_string_lossy();
+                let ext = path.extension().and_then(|e| e.to_str());
+                let dmx = open_demuxer_from_uri(&ctx, &path_str, ext)?;
+                Self::from_muxed_demuxer(&ctx, dmx, None)
+            }
+            MediaInput::Stream(media) => match &media.streams {
+                ResolvedStreams::Muxed(ep) => {
+                    let dmx = open_demuxer_from_uri(&ctx, &ep.url, None)?;
+                    Self::from_muxed_demuxer(&ctx, dmx, media.duration_ns)
+                }
+                ResolvedStreams::Split { video, audio } => {
+                    let v_dmx = open_demuxer_from_uri(&ctx, &video.url, None)?;
+                    let a_dmx = open_demuxer_from_uri(&ctx, &audio.url, None)?;
+                    Self::from_split_demuxers(&ctx, v_dmx, a_dmx, media.duration_ns)
+                }
+            },
+        }
+    }
 
-        let fmt_name = ctx
-            .containers
-            .probe_input(&mut file, ext)
-            .map_err(|e| format!("Failed to probe media format: {:?}", e))?;
+    pub fn new(path: &str) -> Result<Self, String> {
+        Self::open(&MediaInput::File(PathBuf::from(path)))
+    }
 
-        let dmx = ctx
-            .containers
-            .open_demuxer(&fmt_name, Box::new(file), &ctx.codecs)
-            .map_err(|e| format!("Failed to open demuxer ({}): {:?}", fmt_name, e))?;
-
+    fn from_muxed_demuxer(
+        ctx: &RuntimeContext,
+        dmx: Box<dyn Demuxer>,
+        duration_hint_ns: Option<u64>,
+    ) -> Result<Self, String> {
         let video_stream = dmx
             .streams()
             .iter()
@@ -111,7 +128,7 @@ impl OxideSource {
             .cloned()
             .ok_or_else(|| "No video stream found in media".to_string())?;
 
-        let video_dec = StreamDecoder::open(&ctx, &video_stream.params)
+        let video_dec = StreamDecoder::open(ctx, &video_stream.params)
             .map_err(|e| format!("Failed to open video decoder: {:?}", e))?;
 
         let audio = if let Some(audio_stream) = dmx
@@ -120,13 +137,15 @@ impl OxideSource {
             .find(|s| s.params.media_type == MediaType::Audio)
             .cloned()
         {
-            let audio_dec = StreamDecoder::open(&ctx, &audio_stream.params)
+            let audio_dec = StreamDecoder::open(ctx, &audio_stream.params)
                 .map_err(|e| format!("Failed to open audio decoder: {:?}", e))?;
             Some(AudioTrack {
+                dmx: None,
                 idx: audio_stream.index,
                 tb: audio_stream.time_base,
                 dec: audio_dec,
                 last_pts_ns: 0,
+                eos: false,
             })
         } else {
             None
@@ -134,7 +153,8 @@ impl OxideSource {
 
         let duration_ns = dmx
             .duration_micros()
-            .map(|us| (us.max(0) as u64).saturating_mul(1_000));
+            .map(|us| (us.max(0) as u64).saturating_mul(1_000))
+            .or(duration_hint_ns);
 
         Ok(Self {
             dmx,
@@ -143,6 +163,58 @@ impl OxideSource {
             video_dec,
             video_out: VecDeque::with_capacity(8),
             audio,
+            audio_out: VecDeque::with_capacity(16),
+            eos: false,
+            duration_ns,
+            last_pts_ns: 0,
+        })
+    }
+
+    fn from_split_demuxers(
+        ctx: &RuntimeContext,
+        v_dmx: Box<dyn Demuxer>,
+        a_dmx: Box<dyn Demuxer>,
+        duration_hint_ns: Option<u64>,
+    ) -> Result<Self, String> {
+        let video_stream = v_dmx
+            .streams()
+            .iter()
+            .find(|s| s.params.media_type == MediaType::Video)
+            .cloned()
+            .ok_or_else(|| "No video stream found in video source".to_string())?;
+
+        let video_dec = StreamDecoder::open(ctx, &video_stream.params)
+            .map_err(|e| format!("Failed to open video decoder: {:?}", e))?;
+
+        let audio_stream = a_dmx
+            .streams()
+            .iter()
+            .find(|s| s.params.media_type == MediaType::Audio)
+            .cloned()
+            .ok_or_else(|| "No audio stream found in audio source".to_string())?;
+
+        let audio_dec = StreamDecoder::open(ctx, &audio_stream.params)
+            .map_err(|e| format!("Failed to open audio decoder: {:?}", e))?;
+
+        let duration_ns = v_dmx
+            .duration_micros()
+            .map(|us| (us.max(0) as u64).saturating_mul(1_000))
+            .or(duration_hint_ns);
+
+        Ok(Self {
+            dmx: v_dmx,
+            video_idx: video_stream.index,
+            video_tb: video_stream.time_base,
+            video_dec,
+            video_out: VecDeque::with_capacity(8),
+            audio: Some(AudioTrack {
+                dmx: Some(a_dmx),
+                idx: audio_stream.index,
+                tb: audio_stream.time_base,
+                dec: audio_dec,
+                last_pts_ns: 0,
+                eos: false,
+            }),
             audio_out: VecDeque::with_capacity(16),
             eos: false,
             duration_ns,
