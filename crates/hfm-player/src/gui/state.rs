@@ -1,5 +1,6 @@
 //! Shared state between UI and pipeline.
 
+use crate::ytdlp::ResolvedMedia;
 use hfm_core::coordination::PlaybackState;
 use std::path::PathBuf;
 
@@ -52,6 +53,11 @@ pub struct AppState {
     // Video file
     pub video_path: Option<PathBuf>,
 
+    // Stream URL & resolved media
+    pub stream_url: String,
+    pub resolved_media: Option<ResolvedMedia>,
+    pub is_resolving_url: bool,
+
     // Backend selections
     pub video_backend: Backend,
     pub audio_backend: Backend,
@@ -95,9 +101,9 @@ pub enum AppMode {
 }
 
 impl AppState {
-    /// Returns true if a video file is loaded.
+    /// Returns true if a video file or resolved stream is loaded.
     pub fn is_video_loaded(&self) -> bool {
-        self.video_path.is_some()
+        self.video_path.is_some() || self.resolved_media.is_some()
     }
 
     /// Returns true if playback is currently playing.
@@ -110,6 +116,9 @@ impl Default for AppState {
     fn default() -> Self {
         Self {
             video_path: None,
+            stream_url: String::new(),
+            resolved_media: None,
+            is_resolving_url: false,
             video_backend: Backend::default(),
             audio_backend: Backend::default(),
             video_filter_enabled: false,

@@ -1,5 +1,6 @@
 //! Bridge between UI and main thread: sends commands via a channel.
 
+use crate::ytdlp::{ResolvedMedia, resolve_url};
 use crossbeam_channel::Sender;
 use hfm_core::pipeline::SeekDelta;
 use std::path::PathBuf;
@@ -10,6 +11,7 @@ use std::path::PathBuf;
 #[derive(Debug, Clone)]
 pub enum GuiCommand {
     LoadVideo(PathBuf),
+    StreamResolved(Result<ResolvedMedia, String>),
     ToggleVideoFilter,
     ToggleAudioProcessing,
     ChangeVideoBackend(super::Backend),
@@ -43,6 +45,15 @@ impl Bridge {
             {
                 let _ = sender.send(GuiCommand::LoadVideo(path));
             }
+        });
+    }
+
+    /// Resolve a stream URL via yt-dlp on a background thread.
+    pub fn resolve_stream_url(&self, url: String) {
+        let sender = self.sender.clone();
+        std::thread::spawn(move || {
+            let res = resolve_url(&url);
+            let _ = sender.send(GuiCommand::StreamResolved(res));
         });
     }
 
