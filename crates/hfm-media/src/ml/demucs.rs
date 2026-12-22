@@ -38,6 +38,7 @@ use crate::media_messages::{ProcessedAudioChunk, RawAudioChunk};
 use crate::ml::{ExecutionProvider, SessionConfig, build_session};
 use anyhow::{Result, anyhow};
 use crossbeam_channel::{Receiver, Sender};
+use hfm_ml::ort;
 use hfm_ml::ort::session::Session;
 use hfm_ml::ort::value::Value;
 use std::sync::Arc;

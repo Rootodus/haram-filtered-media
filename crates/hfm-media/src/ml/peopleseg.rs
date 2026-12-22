@@ -12,6 +12,7 @@ use crate::ml::{SessionConfig, build_session};
 use anyhow::{Result, anyhow};
 use hfm_ml::VideoFilter;
 use hfm_ml::ort::{
+    self,
     session::Session,
     value::{Value, ValueType},
 };

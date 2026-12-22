@@ -1,7 +1,6 @@
 //! Mock text filters for testing and development.
 
 use crate::filter::TextFilter;
-use crate::types::{FilterResult, ProcessedChunk, RawChunk};
 
 /// A filter that converts the raw text to uppercase.
 /// This is useful for testing the pipeline logic without ONNX.
