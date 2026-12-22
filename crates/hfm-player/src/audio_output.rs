@@ -63,6 +63,10 @@ pub(crate) fn resample_interleaved(
 /// 6. Clears the ring buffer when a new seek generation arrives
 ///
 /// It does not know about media demuxing, ONNX, or video.
+#[expect(
+    clippy::too_many_arguments,
+    reason = "worker thread entry point passing shared audio clocks, flags, and channels"
+)]
 pub fn spawn_audio_output(
     rx: Receiver<ProcessedAudioChunk>,
     audio_clock: Arc<AudioClock>,

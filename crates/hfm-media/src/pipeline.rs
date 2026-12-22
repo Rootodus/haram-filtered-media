@@ -309,6 +309,10 @@ impl PipelineController {
     }
 
     // Controller loop – owns source, state, and pulls frames.
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "internal worker thread entry point passing shared pipeline handles"
+    )]
     fn run_loop(
         mut source: Box<dyn FrameSource>,
         buffer: Arc<MediaBuffer>,

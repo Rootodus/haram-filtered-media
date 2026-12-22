@@ -65,6 +65,10 @@ enum SourceCommand {
     Stop,
 }
 
+#[expect(
+    clippy::too_many_arguments,
+    reason = "internal pump thread entry point passing shared channels and atomic state"
+)]
 fn spawn_media_pump(
     mut source: Box<dyn MediaSource>,
     cmd_rx: Receiver<SourceCommand>,
