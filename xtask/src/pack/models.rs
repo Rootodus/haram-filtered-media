@@ -7,7 +7,7 @@ use super::config::CrateConfig;
 use super::download::{cache_dir, download_file, ensure_dir};
 use super::urls::{HTDEMUCS_MODEL_URL, PPHUMANSEG_MODEL_URL};
 
-pub fn prepare_models(config: &CrateConfig) -> Result<()> {
+pub(super) fn prepare_models(config: &CrateConfig) -> Result<()> {
     let cache_dir = cache_dir().join("models");
     ensure_dir(&cache_dir)?;
 

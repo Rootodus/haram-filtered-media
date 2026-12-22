@@ -12,12 +12,12 @@ mod openvino;
 mod urls;
 mod ytdlp;
 
-pub use config::{CrateConfig, PLAYER_FEATURES, get_config};
+pub(crate) use config::{CrateConfig, PLAYER_FEATURES, get_config};
 
 use anyhow::Result;
 
 /// Run the full packaging process for a given crate configuration.
-pub fn run(config: &CrateConfig) -> Result<()> {
+pub(crate) fn run(config: &CrateConfig) -> Result<()> {
     println!("Starting packaging for {}", config.package);
     println!("OS: {}", std::env::consts::OS);
 
@@ -44,11 +44,11 @@ pub fn run(config: &CrateConfig) -> Result<()> {
 }
 
 /// Remove distribution and cache directories.
-pub fn clean() -> Result<()> {
+pub(crate) fn clean() -> Result<()> {
     download::clean()
 }
 
 /// Validate all download URLs.
-pub fn check_urls() -> Result<()> {
+pub(crate) fn check_urls() -> Result<()> {
     urls::check_urls()
 }

@@ -23,7 +23,7 @@ fn resolve_model_path(filename: &str) -> PathBuf {
 }
 
 /// Adapter that turns `Receiver<RawVideoFrame>` into `hfm_core::FrameSource`.
-pub struct ChannelVideoSource {
+pub(crate) struct ChannelVideoSource {
     rx: Receiver<RawVideoFrame>,
     generation: Arc<SeekGeneration>,
     source_eos: Arc<AtomicBool>,
@@ -148,7 +148,7 @@ fn spawn_media_pump(
 }
 
 /// Audio passthrough: converts raw audio chunks to processed chunks without modification.
-pub fn spawn_audio_passthrough(
+pub(crate) fn spawn_audio_passthrough(
     raw_rx: Receiver<RawAudioChunk>,
     processed_tx: Sender<ProcessedAudioChunk>,
     generation: Arc<SeekGeneration>,
@@ -174,7 +174,7 @@ pub fn spawn_audio_passthrough(
 }
 
 /// Manages the entire media pipeline.
-pub struct PipelineManager {
+pub(crate) struct PipelineManager {
     source_cmd_tx: Option<Sender<SourceCommand>>,
     media_pump: Option<thread::JoinHandle<()>>,
     pipeline: Option<PipelineController>,
@@ -193,7 +193,7 @@ pub struct PipelineManager {
 }
 
 impl PipelineManager {
-    pub fn new(
+    pub(crate) fn new(
         generation: Arc<SeekGeneration>,
         audio_clock: Arc<AudioClock>,
         buffering: Arc<BufferingFlag>,
@@ -315,7 +315,7 @@ impl PipelineManager {
     }
 
     /// Stops all running pipeline threads, joins handles, and resets audio clocks.
-    pub fn stop(&mut self) {
+    pub(crate) fn stop(&mut self) {
         // Signal pump threads to stop spinning on try_pull / empty sleep loops
         self.pump_running.store(false, Ordering::Release);
         self.source_eos.store(false, Ordering::Release);
@@ -348,7 +348,7 @@ impl PipelineManager {
         self.audio_clear_requested.store(true, Ordering::SeqCst);
     }
 
-    pub fn restart(
+    pub(crate) fn restart(
         &mut self,
         input: MediaInput,
         video_backend: crate::gui::Backend,
@@ -448,7 +448,7 @@ impl PipelineManager {
     }
 
     /// Pause playback.
-    pub fn pause_playback(&mut self) -> Result<(), String> {
+    pub(crate) fn pause_playback(&mut self) -> Result<(), String> {
         self.state
             .store(PlaybackState::Paused.into(), Ordering::Release);
         self.source_cmd_tx
@@ -459,7 +459,7 @@ impl PipelineManager {
     }
 
     /// Resume playback.
-    pub fn resume_playback(&mut self) -> Result<(), String> {
+    pub(crate) fn resume_playback(&mut self) -> Result<(), String> {
         self.state
             .store(PlaybackState::Playing.into(), Ordering::Release);
         self.source_cmd_tx
@@ -470,7 +470,7 @@ impl PipelineManager {
     }
 
     /// Flush buffers, bump generation, and send a seek command to the media pump.
-    pub fn seek(&mut self, delta: SeekDelta) -> Result<(), String> {
+    pub(crate) fn seek(&mut self, delta: SeekDelta) -> Result<(), String> {
         self.source_eos.store(false, Ordering::Release);
         if let Some(pipeline) = self.pipeline.as_ref() {
             pipeline.flush_for_seek();
@@ -483,25 +483,25 @@ impl PipelineManager {
     }
 
     /// Get the next video frame PTS (without popping).
-    pub fn peek_video_pts(&self) -> Option<u64> {
+    pub(crate) fn peek_video_pts(&self) -> Option<u64> {
         self.pipeline.as_ref().and_then(|p| p.peek_video_pts())
     }
 
     /// Pop the next processed video frame.
-    pub fn pop_processed_frame(&mut self) -> Option<hfm_media::VideoFrame> {
+    pub(crate) fn pop_processed_frame(&mut self) -> Option<hfm_media::VideoFrame> {
         self.pipeline.as_mut().and_then(|p| p.pop_processed_frame())
     }
 
     /// Check if buffering.
-    pub fn is_buffering(&self) -> bool {
+    pub(crate) fn is_buffering(&self) -> bool {
         self.buffering.is_buffering()
     }
 
-    pub fn is_source_eos(&self) -> bool {
+    pub(crate) fn is_source_eos(&self) -> bool {
         self.source_eos.load(Ordering::Acquire)
     }
 
-    pub fn is_video_eos(&self) -> bool {
+    pub(crate) fn is_video_eos(&self) -> bool {
         self.pipeline.as_ref().is_some_and(|p| p.is_video_eos())
     }
 }

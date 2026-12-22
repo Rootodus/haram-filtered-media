@@ -18,7 +18,7 @@ use winit::event::WindowEvent;
 use winit::event_loop::ActiveEventLoop;
 use winit::window::{Window, WindowId};
 
-pub struct App {
+pub(crate) struct App {
     window: Option<Arc<Window>>,
     renderer: Option<Renderer>,
     pipeline_manager: PipelineManager,
@@ -43,7 +43,7 @@ pub struct App {
 }
 
 impl App {
-    pub fn new() -> Self {
+    pub(crate) fn new() -> Self {
         let (cmd_tx, cmd_rx) = unbounded();
         let bridge = Bridge::new(cmd_tx);
         let state = Arc::new(Mutex::new(AppState::default()));

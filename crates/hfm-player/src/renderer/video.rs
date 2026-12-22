@@ -10,13 +10,13 @@ use wgpu::{
 /// Vertex layout for the quad.
 #[repr(C)]
 #[derive(Copy, Clone, Pod, Zeroable)]
-pub struct Vertex {
+pub(super) struct Vertex {
     pub position: [f32; 2],
     pub uv: [f32; 2],
 }
 
 /// Vertices for a full-screen quad.
-pub const QUAD_VERTICES: [Vertex; 6] = [
+pub(super) const QUAD_VERTICES: [Vertex; 6] = [
     Vertex {
         position: [-1.0, -1.0],
         uv: [0.0, 1.0],
@@ -46,7 +46,7 @@ pub const QUAD_VERTICES: [Vertex; 6] = [
 /// Kept alive on `VideoRenderer` to own GPU resources for the renderer's lifetime.
 #[allow(dead_code)]
 /// Holds all resources for video texture and quad rendering.
-pub struct VideoRenderer {
+pub(super) struct VideoRenderer {
     texture: Texture,
     texture_view: TextureView,
     sampler: Sampler,
@@ -59,7 +59,7 @@ pub struct VideoRenderer {
 
 impl VideoRenderer {
     /// Create a new video renderer.
-    pub fn new(device: &Device, format: wgpu::TextureFormat) -> Self {
+    pub(super) fn new(device: &Device, format: wgpu::TextureFormat) -> Self {
         // --- Texture ---
         let texture = device.create_texture(&wgpu::TextureDescriptor {
             label: Some("Video Texture"),
@@ -202,7 +202,7 @@ impl VideoRenderer {
     }
 
     /// Upload raw RGBA data to the video texture.
-    pub fn upload_frame(&self, data: &[u8], _device: &Device, queue: &Queue) {
+    pub(super) fn upload_frame(&self, data: &[u8], _device: &Device, queue: &Queue) {
         queue.write_texture(
             wgpu::TexelCopyTextureInfo {
                 texture: &self.texture,
@@ -225,7 +225,7 @@ impl VideoRenderer {
     }
 
     /// Draw the video quad in a render pass.
-    pub fn draw(&self, pass: &mut wgpu::RenderPass) {
+    pub(super) fn draw(&self, pass: &mut wgpu::RenderPass) {
         pass.set_pipeline(&self.render_pipeline);
         pass.set_bind_group(0, &self.bind_group, &[]);
         pass.set_vertex_buffer(0, self.vertex_buffer.slice(..));

@@ -12,7 +12,7 @@ use winit::event::WindowEvent;
 use winit::window::Window;
 
 /// Manages the egui state, renderer, and rendering.
-pub struct EguiOverlay {
+pub(super) struct EguiOverlay {
     egui_state: EguiState,
     egui_renderer: EguiRenderer,
     window: Arc<Window>,
@@ -20,7 +20,7 @@ pub struct EguiOverlay {
 
 impl EguiOverlay {
     /// Create a new egui overlay.
-    pub fn new(window: Arc<Window>, device: &Device, format: wgpu::TextureFormat) -> Self {
+    pub(super) fn new(window: Arc<Window>, device: &Device, format: wgpu::TextureFormat) -> Self {
         let egui_ctx = Context::default();
 
         // Apply a modern dark theme with custom spacing and font sizes
@@ -75,13 +75,13 @@ impl EguiOverlay {
     }
 
     /// Forward window events to egui.
-    pub fn handle_window_event(&mut self, event: &WindowEvent) {
+    pub(super) fn handle_window_event(&mut self, event: &WindowEvent) {
         // on_window_event handles scale factor changes internally.
         let _ = self.egui_state.on_window_event(&self.window, event);
     }
 
     /// Begin the egui frame, returning the full output.
-    pub fn begin_frame(
+    pub(super) fn begin_frame(
         &mut self,
         state: Arc<Mutex<AppState>>,
         bridge: &Bridge,
@@ -94,7 +94,7 @@ impl EguiOverlay {
     }
 
     /// Apply texture deltas to the GPU.
-    pub fn update_textures(
+    pub(super) fn update_textures(
         &mut self,
         device: &Device,
         queue: &Queue,
@@ -112,7 +112,7 @@ impl EguiOverlay {
 
     /// Tessellate the shapes and return the clipped primitives and screen descriptor.
     /// Uses the current window size and scale factor to compute the screen descriptor.
-    pub fn tessellate(
+    pub(super) fn tessellate(
         &mut self,
         shapes: Vec<egui::epaint::ClippedShape>,
     ) -> (Vec<ClippedPrimitive>, ScreenDescriptor) {
@@ -130,7 +130,7 @@ impl EguiOverlay {
     }
 
     /// Update the egui renderer's buffers.
-    pub fn update_buffers(
+    pub(super) fn update_buffers(
         &mut self,
         device: &Device,
         queue: &Queue,
@@ -148,7 +148,7 @@ impl EguiOverlay {
     }
 
     /// Render the egui overlay into the render pass.
-    pub fn render(
+    pub(super) fn render(
         &mut self,
         pass: &mut wgpu::RenderPass<'static>,
         clipped_primitives: &[ClippedPrimitive],
@@ -161,7 +161,7 @@ impl EguiOverlay {
     /// Reserved helper for potentially future direct egui context queries.
     #[allow(dead_code)]
     /// Access to the egui context for any additional operations.
-    pub fn egui_ctx(&self) -> &egui::Context {
+    pub(super) fn egui_ctx(&self) -> &egui::Context {
         self.egui_state.egui_ctx()
     }
 }

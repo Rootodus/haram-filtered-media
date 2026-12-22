@@ -9,7 +9,7 @@ use super::config::CrateConfig;
 use super::download::{cache_dir, download_file, ensure_dir};
 use super::urls::{qjs_url, ytdlp_url};
 
-pub fn prepare_ytdlp(config: &CrateConfig) -> Result<()> {
+pub(super) fn prepare_ytdlp(config: &CrateConfig) -> Result<()> {
     let cache = cache_dir().join("ytdlp");
     ensure_dir(&cache)?;
 

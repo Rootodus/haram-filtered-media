@@ -9,7 +9,7 @@ use std::path::PathBuf;
 #[allow(dead_code)]
 /// Commands that the UI can send to the main thread.
 #[derive(Debug, Clone)]
-pub enum GuiCommand {
+pub(crate) enum GuiCommand {
     LoadVideo(PathBuf),
     StreamResolved(Result<ResolvedMedia, String>),
     SearchCompleted(Result<Vec<SearchResult>, String>),
@@ -27,17 +27,17 @@ pub enum GuiCommand {
 
 /// Bridge to send GUI commands to the main thread.
 #[derive(Clone)]
-pub struct Bridge {
+pub(crate) struct Bridge {
     sender: Sender<GuiCommand>,
 }
 
 impl Bridge {
-    pub fn new(sender: Sender<GuiCommand>) -> Self {
+    pub(crate) fn new(sender: Sender<GuiCommand>) -> Self {
         Self { sender }
     }
 
     /// Open a file dialog for video selection (spawns a thread).
-    pub fn open_video_file(&self) {
+    pub(crate) fn open_video_file(&self) {
         let sender = self.sender.clone();
         std::thread::spawn(move || {
             if let Some(path) = rfd::FileDialog::new()
@@ -50,7 +50,7 @@ impl Bridge {
     }
 
     /// Resolve a stream URL via yt-dlp on a background thread.
-    pub fn resolve_stream_url(&self, url: String) {
+    pub(crate) fn resolve_stream_url(&self, url: String) {
         let sender = self.sender.clone();
         std::thread::spawn(move || {
             let res = resolve_url(&url);
@@ -59,7 +59,7 @@ impl Bridge {
     }
 
     /// Search YouTube via yt-dlp on a background thread.
-    pub fn search_youtube(&self, query: String) {
+    pub(crate) fn search_youtube(&self, query: String) {
         let sender = self.sender.clone();
         std::thread::spawn(move || {
             let res = search_youtube(&query, 10);
@@ -68,7 +68,7 @@ impl Bridge {
     }
 
     /// Send a command synchronously (non‑blocking).
-    pub fn send(&self, cmd: GuiCommand) {
+    pub(crate) fn send(&self, cmd: GuiCommand) {
         let _ = self.sender.send(cmd);
     }
 }

@@ -1,13 +1,13 @@
 use parking_lot::Mutex;
 use std::collections::VecDeque;
 
-pub type PackedIndex = usize;
+pub(crate) type PackedIndex = usize;
 
 const STATE_FREE: u8 = 0;
 const STATE_INGESTED: u8 = 1;
 
 #[repr(C)]
-pub struct Slot<const SIZE: usize> {
+pub(crate) struct Slot<const SIZE: usize> {
     pub payload: [u8; SIZE],
     pub generation: u32,
     pub state: u8,
@@ -16,7 +16,7 @@ pub struct Slot<const SIZE: usize> {
 }
 
 impl<const SIZE: usize> Slot<SIZE> {
-    pub const fn new() -> Self {
+    pub(crate) const fn new() -> Self {
         Self {
             payload: [0u8; SIZE],
             generation: 0,
@@ -32,12 +32,12 @@ struct PoolState<const SIZE: usize> {
     free: VecDeque<usize>,
 }
 
-pub struct SlotPool<const SIZE: usize> {
+pub(crate) struct SlotPool<const SIZE: usize> {
     state: Mutex<PoolState<SIZE>>,
 }
 
 impl<const SIZE: usize> SlotPool<SIZE> {
-    pub fn new(count: usize) -> Self {
+    pub(crate) fn new(count: usize) -> Self {
         let mut slots = Vec::with_capacity(count);
         for _ in 0..count {
             slots.push(Slot::new());
@@ -62,7 +62,7 @@ impl<const SIZE: usize> SlotPool<SIZE> {
     }
 
     /// Claim a free slot. Returns packed index with current generation, sets state to INGESTED.
-    pub fn try_claim(&self) -> Option<PackedIndex> {
+    pub(crate) fn try_claim(&self) -> Option<PackedIndex> {
         let mut state = self.state.lock();
         let idx = state.free.pop_front()?;
         let slot = &mut state.slots[idx];
@@ -73,7 +73,7 @@ impl<const SIZE: usize> SlotPool<SIZE> {
 
     /// Execute a closure with a mutable reference to the payload.
     /// The slot must be claimed (state != FREE) and generation must match.
-    pub fn with_payload_mut<F, R>(&self, packed: PackedIndex, f: F) -> R
+    pub(crate) fn with_payload_mut<F, R>(&self, packed: PackedIndex, f: F) -> R
     where
         F: FnOnce(&mut [u8]) -> R,
     {
@@ -85,7 +85,7 @@ impl<const SIZE: usize> SlotPool<SIZE> {
         f(&mut slot.payload)
     }
 
-    pub fn set_pts_ns(&self, packed: PackedIndex, pts_ns: u64) {
+    pub(crate) fn set_pts_ns(&self, packed: PackedIndex, pts_ns: u64) {
         let (idx, generation) = Self::unpack_index(packed);
         let mut state = self.state.lock();
         let slot = &mut state.slots[idx];
@@ -94,7 +94,7 @@ impl<const SIZE: usize> SlotPool<SIZE> {
         slot.pts_ns = pts_ns;
     }
 
-    pub fn get_pts_ns(&self, packed: PackedIndex) -> u64 {
+    pub(crate) fn get_pts_ns(&self, packed: PackedIndex) -> u64 {
         let (idx, generation) = Self::unpack_index(packed);
         let state = self.state.lock();
         let slot = &state.slots[idx];
@@ -103,7 +103,7 @@ impl<const SIZE: usize> SlotPool<SIZE> {
         slot.pts_ns
     }
 
-    pub fn set_seek_gen(&self, packed: PackedIndex, seek_gen: u64) {
+    pub(crate) fn set_seek_gen(&self, packed: PackedIndex, seek_gen: u64) {
         let (idx, generation) = Self::unpack_index(packed);
         let mut state = self.state.lock();
         let slot = &mut state.slots[idx];
@@ -112,7 +112,7 @@ impl<const SIZE: usize> SlotPool<SIZE> {
         slot.seek_gen = seek_gen;
     }
 
-    pub fn get_seek_gen(&self, packed: PackedIndex) -> u64 {
+    pub(crate) fn get_seek_gen(&self, packed: PackedIndex) -> u64 {
         let (idx, generation) = Self::unpack_index(packed);
         let state = self.state.lock();
         let slot = &state.slots[idx];
@@ -123,7 +123,7 @@ impl<const SIZE: usize> SlotPool<SIZE> {
 
     /// Discard a slot that was claimed but should be dropped (e.g., during a generation mismatch).
     /// Resets the slot to FREE with an incremented generation and pushes it back to the free list.
-    pub fn discard_slot(&self, packed: PackedIndex) {
+    pub(crate) fn discard_slot(&self, packed: PackedIndex) {
         let (idx, generation) = Self::unpack_index(packed);
         let mut state = self.state.lock();
         let slot = &mut state.slots[idx];

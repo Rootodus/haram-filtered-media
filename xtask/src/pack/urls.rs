@@ -3,14 +3,14 @@
 use anyhow::{Result, bail};
 use std::env;
 
-pub const OPENVINO_VERSION: &str = "2025.4.1";
-pub const YTDLP_VERSION: &str = "2026.12.12";
-pub const QJS_VERSION: &str = "v0.18.0";
+pub(super) const OPENVINO_VERSION: &str = "2025.4.1";
+pub(super) const YTDLP_VERSION: &str = "2026.12.12";
+pub(super) const QJS_VERSION: &str = "v0.18.0";
 
-pub const PPHUMANSEG_MODEL_URL: &str = "https://huggingface.co/opencv/human_segmentation_pphumanseg/resolve/main/human_segmentation_pphumanseg_2023mar.onnx?download=true";
-pub const HTDEMUCS_MODEL_URL: &str = "https://huggingface.co/StemSplitio/htdemucs-ft-vocals-onnx/resolve/main/htdemucs_ft_vocals_fp16weights.onnx?download=true";
+pub(super) const PPHUMANSEG_MODEL_URL: &str = "https://huggingface.co/opencv/human_segmentation_pphumanseg/resolve/main/human_segmentation_pphumanseg_2023mar.onnx?download=true";
+pub(super) const HTDEMUCS_MODEL_URL: &str = "https://huggingface.co/StemSplitio/htdemucs-ft-vocals-onnx/resolve/main/htdemucs_ft_vocals_fp16weights.onnx?download=true";
 
-pub fn openvino_url() -> Result<String> {
+pub(super) fn openvino_url() -> Result<String> {
     let os = env::consts::OS;
     match os {
         "windows" => Ok(format!(
@@ -29,7 +29,7 @@ pub fn openvino_url() -> Result<String> {
     }
 }
 
-pub fn ytdlp_url() -> Result<String> {
+pub(super) fn ytdlp_url() -> Result<String> {
     let os = env::consts::OS;
     let asset = match os {
         "windows" => "yt-dlp.exe",
@@ -43,7 +43,7 @@ pub fn ytdlp_url() -> Result<String> {
     ))
 }
 
-pub fn qjs_url() -> Result<String> {
+pub(super) fn qjs_url() -> Result<String> {
     let os = env::consts::OS;
     let arch = env::consts::ARCH;
     let asset = match (os, arch) {
@@ -60,7 +60,7 @@ pub fn qjs_url() -> Result<String> {
 }
 
 /// Check all URLs for the current platform.
-pub fn check_urls() -> Result<()> {
+pub(super) fn check_urls() -> Result<()> {
     println!(
         "Checking URLs for current platform (OS: {}, ARCH: {})",
         env::consts::OS,

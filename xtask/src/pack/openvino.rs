@@ -9,7 +9,7 @@ use super::config::CrateConfig;
 use super::download::{cache_dir, download_file, ensure_dir, extract_tar_gz, extract_zip};
 use super::urls::openvino_url;
 
-pub fn prepare_openvino(config: &CrateConfig) -> Result<()> {
+pub(super) fn prepare_openvino(config: &CrateConfig) -> Result<()> {
     let os = env::consts::OS;
     match os {
         "windows" => prepare_openvino_windows(config)?,

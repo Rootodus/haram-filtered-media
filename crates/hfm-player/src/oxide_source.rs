@@ -19,7 +19,7 @@ use std::path::PathBuf;
 
 /// Input source passed into `OxideSource` and `PipelineManager`.
 #[derive(Debug, Clone)]
-pub enum MediaInput {
+pub(crate) enum MediaInput {
     File(PathBuf),
     Stream(ResolvedMedia),
 }
@@ -73,7 +73,7 @@ struct AudioTrack {
     eos: bool,
 }
 
-pub struct OxideSource {
+pub(crate) struct OxideSource {
     dmx: Box<dyn Demuxer>,
     video_idx: u32,
     video_tb: TimeBase,
@@ -87,7 +87,7 @@ pub struct OxideSource {
 }
 
 impl OxideSource {
-    pub fn open(input: &MediaInput) -> Result<Self, String> {
+    pub(crate) fn open(input: &MediaInput) -> Result<Self, String> {
         let mut ctx = RuntimeContext::new();
         oxideav_meta::register_all(&mut ctx);
 

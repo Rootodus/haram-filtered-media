@@ -67,7 +67,7 @@ pub(crate) fn resample_interleaved(
     clippy::too_many_arguments,
     reason = "worker thread entry point passing shared audio clocks, flags, and channels"
 )]
-pub fn spawn_audio_output(
+pub(crate) fn spawn_audio_output(
     rx: Receiver<ProcessedAudioChunk>,
     audio_clock: Arc<AudioClock>,
     buffering: Arc<BufferingFlag>,

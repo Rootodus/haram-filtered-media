@@ -4,7 +4,7 @@ use super::{AppMode, AppState, Backend, Bridge};
 use egui::{Color32, Margin};
 use hfm_media::pipeline::SeekDelta;
 
-pub fn ui(ui: &mut egui::Ui, state: &mut AppState, bridge: &Bridge) {
+pub(crate) fn ui(ui: &mut egui::Ui, state: &mut AppState, bridge: &Bridge) {
     match state.mode {
         AppMode::Setup => {
             egui::CentralPanel::default().show(ui, |ui| {

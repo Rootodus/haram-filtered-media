@@ -4,14 +4,14 @@ use std::path::PathBuf;
 use std::process::Command;
 
 #[derive(Debug, Clone)]
-pub struct StreamEndpoint {
+pub(crate) struct StreamEndpoint {
     pub url: String,
     #[allow(dead_code)]
     pub headers: HashMap<String, String>,
 }
 
 #[derive(Debug, Clone)]
-pub enum ResolvedStreams {
+pub(crate) enum ResolvedStreams {
     /// Single combined stream (e.g., progressive MP4 or HLS).
     Muxed(StreamEndpoint),
     /// Adaptive video + audio streams returned in `requested_formats`.
@@ -22,14 +22,14 @@ pub enum ResolvedStreams {
 }
 
 #[derive(Debug, Clone)]
-pub struct ResolvedMedia {
+pub(crate) struct ResolvedMedia {
     pub title: String,
     pub duration_ns: Option<u64>,
     pub streams: ResolvedStreams,
 }
 
 #[derive(Debug, Clone)]
-pub struct SearchResult {
+pub(crate) struct SearchResult {
     pub title: String,
     pub channel: String,
     pub duration_label: String,
@@ -191,7 +191,7 @@ fn format_duration_secs(secs: Option<f64>) -> String {
     }
 }
 
-pub fn search_youtube(query: &str, limit: usize) -> Result<Vec<SearchResult>, String> {
+pub(crate) fn search_youtube(query: &str, limit: usize) -> Result<Vec<SearchResult>, String> {
     let trimmed = query.trim();
     if trimmed.is_empty() {
         return Err("Search query cannot be empty".into());
@@ -283,7 +283,7 @@ pub fn search_youtube(query: &str, limit: usize) -> Result<Vec<SearchResult>, St
     Ok(results)
 }
 
-pub fn resolve_url(url: &str) -> Result<ResolvedMedia, String> {
+pub(crate) fn resolve_url(url: &str) -> Result<ResolvedMedia, String> {
     let trimmed = url.trim();
     if trimmed.is_empty() {
         return Err("Stream URL cannot be empty".into());

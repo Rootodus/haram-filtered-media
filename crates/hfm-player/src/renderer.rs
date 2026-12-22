@@ -19,7 +19,7 @@ use winit::event::WindowEvent;
 use winit::window::Window;
 
 /// Main renderer that combines video and egui overlay.
-pub struct Renderer {
+pub(crate) struct Renderer {
     surface: Surface<'static>,
     device: Device,
     queue: Queue,
@@ -31,7 +31,7 @@ pub struct Renderer {
 
 impl Renderer {
     /// Create a new renderer instance.
-    pub async fn new(window: Arc<Window>) -> Self {
+    pub(crate) async fn new(window: Arc<Window>) -> Self {
         let instance = Instance::new(InstanceDescriptor {
             backends: Backends::PRIMARY,
             flags: InstanceFlags::default(),
@@ -98,12 +98,12 @@ impl Renderer {
     }
 
     /// Forward window events to egui.
-    pub fn handle_window_event(&mut self, event: &WindowEvent) {
+    pub(crate) fn handle_window_event(&mut self, event: &WindowEvent) {
         self.egui.handle_window_event(event);
     }
 
     /// Resize the surface.
-    pub fn resize(&mut self, width: u32, height: u32) {
+    pub(crate) fn resize(&mut self, width: u32, height: u32) {
         if width > 0 && height > 0 {
             self.config.width = width;
             self.config.height = height;
@@ -116,7 +116,7 @@ impl Renderer {
     }
 
     /// Render a frame: upload video data (if any), run egui, and present.
-    pub fn render(
+    pub(crate) fn render(
         &mut self,
         frame_data: Option<Vec<u8>>,
         state: Arc<Mutex<AppState>>,

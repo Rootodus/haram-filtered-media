@@ -4,7 +4,7 @@ use std::time::Duration;
 
 /// Demuxes and decodes video frames (RGBA, 1920x1080) and audio chunks
 /// (interleaved stereo f32 at 44.1 kHz) from a media input.
-pub trait MediaSource: Send {
+pub(crate) trait MediaSource: Send {
     /// Total media duration in nanoseconds, if known.
     fn duration_ns(&self) -> Option<u64>;
 

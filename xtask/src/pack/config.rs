@@ -4,11 +4,11 @@ use anyhow::{Result, bail};
 use std::env;
 use std::path::PathBuf;
 
-pub const PLAYER_FEATURES: &[&str] = &["only-gui-no-console", "no-default-video"];
+pub(crate) const PLAYER_FEATURES: &[&str] = &["only-gui-no-console", "no-default-video"];
 
 /// Configuration for packaging a specific workspace crate.
 #[derive(Debug, Clone)]
-pub struct CrateConfig {
+pub(crate) struct CrateConfig {
     /// The cargo package name (e.g., "hfm-player").
     pub package: &'static str,
     /// The name of the core engine binary (without extension). This is the binary that does the actual work.
@@ -31,17 +31,17 @@ pub struct CrateConfig {
 
 impl CrateConfig {
     /// Returns the absolute path to this crate's distribution folder.
-    pub fn dist_dir(&self) -> PathBuf {
+    pub(crate) fn dist_dir(&self) -> PathBuf {
         workspace_root().join("dist").join(self.dist_subdir)
     }
 
     /// Returns the absolute path to this crate's `lib/` folder.
-    pub fn lib_dir(&self) -> PathBuf {
+    pub(crate) fn lib_dir(&self) -> PathBuf {
         self.dist_dir().join("lib")
     }
 
     /// Returns the archive name for the current OS.
-    pub fn archive_name(&self) -> String {
+    pub(crate) fn archive_name(&self) -> String {
         let os = env::consts::OS;
         match os {
             "windows" => format!("{}-windows-x64.zip", self.archive_prefix),
@@ -53,7 +53,7 @@ impl CrateConfig {
 }
 
 /// Registry of all known distributable crates.
-pub fn get_config(name: &str) -> Result<&'static CrateConfig> {
+pub(crate) fn get_config(name: &str) -> Result<&'static CrateConfig> {
     match name {
         "hfm-player" => Ok(&CrateConfig {
             package: "hfm-player",
@@ -86,7 +86,7 @@ pub fn get_config(name: &str) -> Result<&'static CrateConfig> {
 ///
 /// Since this crate is at `workspace_root/xtask/`, we need to go up one level
 /// from `CARGO_MANIFEST_DIR` to get the actual workspace root.
-pub fn workspace_root() -> PathBuf {
+pub(super) fn workspace_root() -> PathBuf {
     let manifest_dir = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
     // Go up one level: from /xtask/ to / (the workspace root)
     manifest_dir.parent().unwrap().to_path_buf()

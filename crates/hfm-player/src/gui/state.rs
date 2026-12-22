@@ -6,7 +6,7 @@ use std::path::PathBuf;
 
 /// Available execution backends for ONNX models.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub enum Backend {
+pub(crate) enum Backend {
     #[default]
     Cpu,
     DirectML,
@@ -16,27 +16,27 @@ pub enum Backend {
 
 /// Volume value clamped to 0..100.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Volume(u8);
+pub(crate) struct Volume(u8);
 
 impl Volume {
     #[allow(dead_code)]
-    pub const MIN: u8 = 0;
-    pub const MAX: u8 = 100;
+    pub(crate) const MIN: u8 = 0;
+    pub(crate) const MAX: u8 = 100;
 
     #[allow(dead_code)]
-    pub fn new(value: u8) -> Self {
+    pub(crate) fn new(value: u8) -> Self {
         Self(value.clamp(Self::MIN, Self::MAX))
     }
 
-    pub fn get(&self) -> u8 {
+    pub(crate) fn get(&self) -> u8 {
         self.0
     }
 
-    pub fn step_up(&mut self, step: u8) {
+    pub(crate) fn step_up(&mut self, step: u8) {
         self.0 = (self.0 + step).min(Self::MAX);
     }
 
-    pub fn step_down(&mut self, step: u8) {
+    pub(crate) fn step_down(&mut self, step: u8) {
         self.0 = self.0.saturating_sub(step);
     }
 }
@@ -49,7 +49,7 @@ impl Default for Volume {
 
 /// The main application state shared between threads.
 #[derive(Debug, Clone)]
-pub struct AppState {
+pub(crate) struct AppState {
     // Video file
     pub video_path: Option<PathBuf>,
 
@@ -101,7 +101,7 @@ pub struct AppState {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub enum AppMode {
+pub(crate) enum AppMode {
     #[default]
     Setup,
     Playback,
@@ -109,12 +109,12 @@ pub enum AppMode {
 
 impl AppState {
     /// Returns true if a video file or resolved stream is loaded.
-    pub fn is_video_loaded(&self) -> bool {
+    pub(crate) fn is_video_loaded(&self) -> bool {
         self.video_path.is_some() || self.resolved_media.is_some()
     }
 
     /// Returns true if playback is currently playing.
-    pub fn is_playing(&self) -> bool {
+    pub(crate) fn is_playing(&self) -> bool {
         self.playback_state == PlaybackState::Playing && self.is_video_loaded()
     }
 }

@@ -5,6 +5,6 @@ mod bridge;
 mod state;
 mod ui;
 
-pub use bridge::{Bridge, GuiCommand};
-pub use state::{AppMode, AppState, Backend};
-pub use ui::ui;
+pub(crate) use bridge::{Bridge, GuiCommand};
+pub(crate) use state::{AppMode, AppState, Backend};
+pub(crate) use ui::ui;

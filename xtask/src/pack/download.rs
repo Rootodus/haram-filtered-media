@@ -12,18 +12,18 @@ use zip::ZipArchive;
 use super::config::workspace_root;
 
 /// Absolute path to the cache directory (at workspace root).
-pub fn cache_dir() -> PathBuf {
+pub(super) fn cache_dir() -> PathBuf {
     workspace_root().join("target/cache")
 }
 
-pub fn ensure_dir(path: &Path) -> Result<()> {
+pub(super) fn ensure_dir(path: &Path) -> Result<()> {
     if !path.exists() {
         fs::create_dir_all(path).with_context(|| format!("Failed to create {:?}", path))?;
     }
     Ok(())
 }
 
-pub fn download_file(url: &str, dest: &Path) -> Result<()> {
+pub(super) fn download_file(url: &str, dest: &Path) -> Result<()> {
     if dest.exists() {
         println!("Already downloaded: {}", dest.display());
         return Ok(());
@@ -42,7 +42,7 @@ pub fn download_file(url: &str, dest: &Path) -> Result<()> {
     Ok(())
 }
 
-pub fn extract_zip(zip_path: &Path, dest_dir: &Path) -> Result<()> {
+pub(super) fn extract_zip(zip_path: &Path, dest_dir: &Path) -> Result<()> {
     if dest_dir.exists() && dest_dir.read_dir()?.next().is_some() {
         println!("Already extracted: {}", dest_dir.display());
         return Ok(());
@@ -58,7 +58,7 @@ pub fn extract_zip(zip_path: &Path, dest_dir: &Path) -> Result<()> {
     Ok(())
 }
 
-pub fn extract_tar_gz(tgz_path: &Path, dest_dir: &Path) -> Result<()> {
+pub(super) fn extract_tar_gz(tgz_path: &Path, dest_dir: &Path) -> Result<()> {
     if dest_dir.exists() && dest_dir.read_dir()?.next().is_some() {
         println!("Already extracted: {}", dest_dir.display());
         return Ok(());
@@ -76,7 +76,7 @@ pub fn extract_tar_gz(tgz_path: &Path, dest_dir: &Path) -> Result<()> {
 }
 
 /// Remove the entire `dist/` folder and the `target/cache/` folder.
-pub fn clean() -> Result<()> {
+pub(super) fn clean() -> Result<()> {
     let dist = workspace_root().join("dist");
     let cache = cache_dir();
     if dist.exists() {
@@ -90,7 +90,7 @@ pub fn clean() -> Result<()> {
     Ok(())
 }
 
-pub fn prepare_cache() -> Result<()> {
+pub(super) fn prepare_cache() -> Result<()> {
     let cache = cache_dir();
     ensure_dir(&cache.join("openvino"))?;
     ensure_dir(&cache.join("ytdlp"))?;

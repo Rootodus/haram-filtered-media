@@ -14,7 +14,7 @@ use super::config::CrateConfig;
 use super::config::workspace_root;
 
 /// Create a platform‑specific archive of the crate's dist folder.
-pub fn archive_dist(config: &CrateConfig) -> Result<()> {
+pub(super) fn archive_dist(config: &CrateConfig) -> Result<()> {
     let dist_path = config.dist_dir();
     if !dist_path.exists() {
         bail!(

@@ -9,7 +9,7 @@ use std::process::Command;
 use super::download::ensure_dir;
 use super::{CrateConfig, PLAYER_FEATURES};
 
-pub fn bundle_binary(config: &CrateConfig) -> Result<()> {
+pub(super) fn bundle_binary(config: &CrateConfig) -> Result<()> {
     let os = env::consts::OS;
     let dist_dir = config.dist_dir();
     let lib_dir = config.lib_dir();

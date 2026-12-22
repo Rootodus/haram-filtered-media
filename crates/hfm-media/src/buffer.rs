@@ -25,7 +25,7 @@ enum BufferState {
     Active,
 }
 
-pub struct MediaBuffer {
+pub(crate) struct MediaBuffer {
     video_queue: ArrayQueue<VideoFrame>,
     state: Mutex<BufferState>,
     // Last PTS for monotonicity checks (per stream)
@@ -38,7 +38,7 @@ pub struct MediaBuffer {
 }
 
 impl MediaBuffer {
-    pub fn new(video_capacity: usize) -> Self {
+    pub(crate) fn new(video_capacity: usize) -> Self {
         Self {
             video_queue: ArrayQueue::new(video_capacity),
             state: Mutex::new(BufferState::Empty),
@@ -50,7 +50,7 @@ impl MediaBuffer {
         }
     }
 
-    pub fn push_video(&self, frame: VideoFrame) -> Result<(), VideoFrame> {
+    pub(crate) fn push_video(&self, frame: VideoFrame) -> Result<(), VideoFrame> {
         // Acquire the lock to prevent races with flush and pop.
         let _lock = self.push_lock.lock();
 
@@ -84,7 +84,7 @@ impl MediaBuffer {
         }
     }
 
-    pub fn pop_video(&self) -> Option<VideoFrame> {
+    pub(crate) fn pop_video(&self) -> Option<VideoFrame> {
         // Lock to keep pop and peek consistent.
         let _lock = self.push_lock.lock();
 
@@ -98,7 +98,7 @@ impl MediaBuffer {
     }
 
     /// Return the PTS of the next video frame without removing it.
-    pub fn peek_video_pts(&self) -> Option<u64> {
+    pub(crate) fn peek_video_pts(&self) -> Option<u64> {
         let _lock = self.push_lock.lock();
         self.video_pts_deque.lock().front().copied()
     }
@@ -125,18 +125,18 @@ impl MediaBuffer {
         matches!(*self.state.lock(), BufferState::Seeking)
     }
 
-    pub fn current_seek_epoch(&self) -> u64 {
+    pub(crate) fn current_seek_epoch(&self) -> u64 {
         self.flush_gen.load(Ordering::Acquire)
     }
 
-    pub fn mark_video_eos(&self, generation: u64) {
+    pub(crate) fn mark_video_eos(&self, generation: u64) {
         let _lock = self.push_lock.lock();
         if generation == self.flush_gen.load(Ordering::Acquire) {
             self.video_eos_gen.store(generation, Ordering::Release);
         }
     }
 
-    pub fn is_video_eos(&self) -> bool {
+    pub(crate) fn is_video_eos(&self) -> bool {
         let _lock = self.push_lock.lock();
         self.video_eos_gen.load(Ordering::Acquire) == self.flush_gen.load(Ordering::Acquire)
             && self.video_queue.is_empty()
@@ -146,7 +146,7 @@ impl MediaBuffer {
     ///
     /// Returns the video frames that were discarded, so the caller can
     /// release their slots.
-    pub fn flush_to(&self, epoch: u64) -> Vec<VideoFrame> {
+    pub(crate) fn flush_to(&self, epoch: u64) -> Vec<VideoFrame> {
         let _lock = self.push_lock.lock();
 
         // Accept exactly the supplied generation.
