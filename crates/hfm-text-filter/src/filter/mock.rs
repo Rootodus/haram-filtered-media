@@ -14,12 +14,13 @@ impl UppercaseFilter {
     }
 }
 
-impl TextFilter for UppercaseFilter {
-    fn process(&mut self, raw: &RawChunk) -> FilterResult<ProcessedChunk> {
-        let transformed = raw.data.to_uppercase();
-        Ok(ProcessedChunk::new(transformed))
+impl hfm_ml::TextFilter for UppercaseFilter {
+    fn filter_text(&mut self, input: &str) -> anyhow::Result<String> {
+        Ok(input.to_uppercase())
     }
 }
+
+impl TextFilter for UppercaseFilter {}
 
 /// A filter that returns the raw chunk unchanged (no-op).
 /// Useful for testing buffer behavior without any transformation.
@@ -32,11 +33,13 @@ impl NoopFilter {
     }
 }
 
-impl TextFilter for NoopFilter {
-    fn process(&mut self, raw: &RawChunk) -> FilterResult<ProcessedChunk> {
-        Ok(ProcessedChunk::new(raw.data.clone()))
+impl hfm_ml::TextFilter for NoopFilter {
+    fn filter_text(&mut self, input: &str) -> anyhow::Result<String> {
+        Ok(input.to_string())
     }
 }
+
+impl TextFilter for NoopFilter {}
 
 #[cfg(test)]
 mod tests {

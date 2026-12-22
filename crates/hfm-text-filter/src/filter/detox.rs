@@ -100,6 +100,12 @@ impl BartDetoxFilter {
     }
 }
 
+impl hfm_ml::TextFilter for BartDetoxFilter {
+    fn filter_text(&mut self, input: &str) -> anyhow::Result<String> {
+        self.generate(input).map_err(|e| anyhow::anyhow!("{e}"))
+    }
+}
+
 impl TextFilter for BartDetoxFilter {
     fn process(&mut self, raw: &RawChunk) -> FilterResult<ProcessedChunk> {
         let output_text = self.generate(&raw.data)?;

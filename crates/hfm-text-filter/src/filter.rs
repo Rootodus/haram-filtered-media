@@ -3,13 +3,18 @@
 pub mod detox;
 pub mod mock;
 
-use crate::types::{FilterResult, ProcessedChunk, RawChunk};
+use crate::types::{FilterError, FilterResult, ProcessedChunk, RawChunk};
 
 /// A filter that processes raw text chunks.
-pub trait TextFilter: Send + Sync {
+pub trait TextFilter: hfm_ml::TextFilter + Send + Sync {
     /// Process a raw chunk and produce a processed chunk.
     /// Takes &mut self because ONNX sessions mutate internal memory during inference.
-    fn process(&mut self, raw: &RawChunk) -> FilterResult<ProcessedChunk>;
+    fn process(&mut self, raw: &RawChunk) -> FilterResult<ProcessedChunk> {
+        let cleaned = self
+            .filter_text(&raw.data)
+            .map_err(|e| FilterError::Internal(e.to_string()))?;
+        Ok(ProcessedChunk::new(cleaned))
+    }
 }
 
 pub use detox::BartDetoxFilter;

@@ -53,20 +53,7 @@ pub fn resolve_config_in_dirs(candidates: &[PathBuf]) -> Result<(PathBuf, Vec<St
 /// 2. Current working directory (development)
 /// 3. Crate root (cargo run)
 pub fn resolve_config() -> Result<(PathBuf, Vec<String>), String> {
-    let mut candidates = Vec::new();
-
-    if let Ok(exe) = std::env::current_exe()
-        && let Some(parent) = exe.parent()
-    {
-        candidates.push(parent.to_path_buf());
-    }
-
-    if let Ok(cwd) = std::env::current_dir() {
-        candidates.push(cwd);
-    }
-
-    candidates.push(PathBuf::from(env!("CARGO_MANIFEST_DIR")));
-
+    let candidates = hfm_ml::candidate_base_dirs(Some(Path::new(env!("CARGO_MANIFEST_DIR"))));
     resolve_config_in_dirs(&candidates)
 }
 

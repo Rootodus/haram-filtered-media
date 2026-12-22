@@ -3,6 +3,7 @@
 use crate::kv_cache::PopulatedCache;
 use crate::types::FilterError;
 use crate::types::tensor::{AttentionMask, TokenIds};
+use hfm_ml::{SessionConfig, build_session};
 use ort::session::{Session, SessionInputValue};
 use ort::value::Value;
 use std::borrow::Cow;
@@ -16,28 +17,19 @@ pub struct BartOnnxModel {
 
 impl BartOnnxModel {
     pub fn new(model_dir: &Path) -> Result<Self, FilterError> {
-        let env = ort::init()
-            .with_name("hfm-text-filter")
-            .build()
-            .map_err(|e| FilterError::Onnx(format!("Environment error: {e}")))?;
-
         let encoder_path = model_dir.join("encoder_model.onnx");
         let decoder_path = model_dir.join("decoder_model.onnx");
         let decoder_past_path = model_dir.join("decoder_with_past_model.onnx");
 
-        let build_session = |path: &Path| -> Result<Session, FilterError> {
-            Session::builder(&env)
-                .map_err(|e| FilterError::Onnx(format!("Builder error: {e}")))?
-                .with_execution_providers([ort::ep::CPU::default().build()])
-                .map_err(|e| FilterError::Onnx(format!("Execution provider error: {e}")))?
-                .commit_from_file(path)
+        let open = |path: &Path| -> Result<Session, FilterError> {
+            build_session(path, SessionConfig::text_default())
                 .map_err(|e| FilterError::Onnx(format!("Failed to load {path:?}: {e}")))
         };
 
         Ok(Self {
-            encoder: build_session(&encoder_path)?,
-            decoder: build_session(&decoder_path)?,
-            decoder_with_past: build_session(&decoder_past_path)?,
+            encoder: open(&encoder_path)?,
+            decoder: open(&decoder_path)?,
+            decoder_with_past: open(&decoder_past_path)?,
         })
     }
 

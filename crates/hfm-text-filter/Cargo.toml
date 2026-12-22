@@ -6,12 +6,11 @@ license = "MIT OR Apache-2.0"
 publish = false
 
 [dependencies]
-hfm-core = { path = "../hfm-core" }
+hfm-ml = { path = "../hfm-ml" }
 crossbeam-channel = { workspace = true }
 parking_lot = { workspace = true }
 thiserror = { workspace = true }
 anyhow = { workspace = true }
-rfd = { workspace = true }
 egui = { workspace = true }
 env_logger = { workspace = true }
 eframe = { workspace = true }
