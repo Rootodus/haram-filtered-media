@@ -17,4 +17,4 @@ test = "rtk cargo test"
 
 [defaults.ts]
 check = "rtk npx wxt prepare && rtk tsc --noEmit"
-test = "rtk npm test"
+test = "true" # placeholder until test script added in package.json
