@@ -37,7 +37,6 @@ tempfile = "3.27.0"
 cpal = "0.18.2"
 crossbeam = "0.8.5"
 crossbeam-channel = "0.5.17"
-fast_image_resize = { version = "6.2.0", default-features = false }
 parking_lot = "0.13.0"
 ringbuf = "0.6.0"
 thiserror = "2.0.21"

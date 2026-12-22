@@ -301,7 +301,7 @@ pub fn resolve_url(url: &str) -> Result<ResolvedMedia, String> {
         "--no-update",
         "--no-warnings",
         "-f",
-        "bv*[ext=mp4]+ba[ext=m4a]/bv*+ba/b[ext=mp4]/b",
+        "bv*[height<=1080][ext=mp4]+ba[ext=m4a]/bv*[height<=1080]+ba/b[height<=1080]/b",
         "-j",
     ]);
 

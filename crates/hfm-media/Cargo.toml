@@ -19,7 +19,6 @@ tracing-subscriber = { workspace = true, features = [
     "registry",
     "sharded-slab",
 ] }
-fast_image_resize = { workspace = true, features = ["std"] }
 
 [dev-dependencies]
 bytemuck = { workspace = true, features = ["derive"] }
