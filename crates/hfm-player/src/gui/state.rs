@@ -1,6 +1,6 @@
 //! Shared state between UI and pipeline.
 
-use crate::ytdlp::ResolvedMedia;
+use crate::ytdlp::{ResolvedMedia, SearchResult};
 use hfm_core::coordination::PlaybackState;
 use std::path::PathBuf;
 
@@ -57,6 +57,13 @@ pub struct AppState {
     pub stream_url: String,
     pub resolved_media: Option<ResolvedMedia>,
     pub is_resolving_url: bool,
+
+    // In-app YouTube search modal state
+    pub search_open: bool,
+    pub search_query: String,
+    pub search_results: Vec<SearchResult>,
+    pub is_searching: bool,
+    pub search_error: Option<String>,
 
     // Backend selections
     pub video_backend: Backend,
@@ -119,6 +126,11 @@ impl Default for AppState {
             stream_url: String::new(),
             resolved_media: None,
             is_resolving_url: false,
+            search_open: false,
+            search_query: String::new(),
+            search_results: Vec::new(),
+            is_searching: false,
+            search_error: None,
             video_backend: Backend::default(),
             audio_backend: Backend::default(),
             video_filter_enabled: false,
