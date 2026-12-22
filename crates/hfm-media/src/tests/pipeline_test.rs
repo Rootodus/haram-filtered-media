@@ -1,10 +1,12 @@
 #[cfg(test)]
 mod tests {
 
+    use crate::pipeline::FrameSource;
     use crate::pipeline::PipelineController;
     use crate::pipeline::PlaybackState;
     use crate::pipeline::PullOutcome;
     use crate::pipeline::SeekGeneration;
+    use crate::pipeline::VIDEO_SLOT_SIZE;
     use std::collections::VecDeque;
     use std::sync::atomic::AtomicUsize;
     use std::time::Instant;

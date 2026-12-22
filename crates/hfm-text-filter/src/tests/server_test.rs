@@ -2,6 +2,7 @@
 mod tests {
 
     use crate::filter::UppercaseFilter;
+    use crate::server::AppState;
     use crate::server::FilterRequest;
     use crate::server::FilterResponse;
     use crate::server::run_server;
