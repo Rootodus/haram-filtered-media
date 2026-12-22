@@ -37,6 +37,7 @@ impl RegexFallback {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use proptest::prelude::*;
 
     fn make(words: &[&str]) -> RegexFallback {
         let owned: Vec<String> = words.iter().map(|s| s.to_string()).collect();
@@ -116,5 +117,24 @@ mod tests {
     fn test_multiple_occurrences() {
         let fb = make(&["badword"]);
         assert_eq!(fb.apply("badword and badword"), "[redacted] and [redacted]");
+    }
+
+    proptest! {
+        #[test]
+        fn prop_regex_fallback_redacts_whole_words_preserves_substrings(
+            core in "[a-z]{3,8}",
+            prefix in "[a-z]{2,4}",
+            suffix in "[a-z]{2,4}",
+        ) {
+            let fb = RegexFallback::new(std::slice::from_ref(&core));
+            let upper = core.to_uppercase();
+            let innocent_superword = format!("{}{}{}", prefix, core, suffix);
+
+            let input = format!("Hello {} and {} world!", upper, innocent_superword);
+            let output = fb.apply(&input);
+
+            let expected = format!("Hello [redacted] and {} world!", innocent_superword);
+            prop_assert_eq!(output, expected);
+        }
     }
 }

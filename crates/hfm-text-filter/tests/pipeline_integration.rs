@@ -11,6 +11,7 @@ use hfm_text_filter::types::RawChunk;
 use std::path::Path;
 
 #[test]
+#[ignore = "requires large ONNX models on disk"]
 fn test_full_pipeline() {
     let model_dir = Path::new("models/bart-base-detox/onnx");
 

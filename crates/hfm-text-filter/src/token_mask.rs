@@ -102,6 +102,7 @@ impl TokenMask {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use proptest::prelude::*;
 
     // Helper to build a mask using our mock data
     fn build_test_mask() -> TokenMask {
@@ -228,5 +229,66 @@ mod tests {
             f32::NEG_INFINITY,
             "Unrelated token should not be masked"
         );
+    }
+
+    fn build_mask_from_seqs(seqs: &[Vec<u32>]) -> TokenMask {
+        let mut root = TrieNode::new();
+        for seq in seqs {
+            if seq.is_empty() {
+                continue;
+            }
+            let mut current = &mut root;
+            for &id in seq {
+                current = current.children.entry(id).or_insert_with(TrieNode::new);
+            }
+            current.is_banned_end = true;
+        }
+        TokenMask { root }
+    }
+
+    #[test]
+    fn test_apply_mask_overlapping_prefixes_and_oob_safety() {
+        // Both [10, 20] and [10, 20, 30] are banned; [999] exceeds logits.len().
+        let mask = build_mask_from_seqs(&[vec![10, 20], vec![10, 20, 30], vec![999]]);
+        let mut logits = vec![1.0; 50];
+
+        // After, 20 must be masked, 30 must remain unmasked.
+        mask.apply_mask(&mut logits, &[10]);
+        assert_eq!(logits[20], f32::NEG_INFINITY);
+        assert_eq!(logits[30], 1.0);
+
+        // After, 30 must now be masked too.
+        let mut logits2 = vec![1.0; 50];
+        mask.apply_mask(&mut logits2, &[10, 20]);
+        assert_eq!(logits2[30], f32::NEG_INFINITY);
+    }
+
+    proptest! {
+        #[test]
+        fn prop_token_mask_forbids_all_banned_completions(
+            banned_seqs in prop::collection::vec(prop::collection::vec(0u32..64, 1..5), 1..15),
+            prefix_noise in prop::collection::vec(0i64..64, 0..10),
+        ) {
+            let mask = build_mask_from_seqs(&banned_seqs);
+            let vocab_size = 64usize;
+
+            for seq in &banned_seqs {
+                // Build a history that ends with seq[0..seq.len()-1]
+                let mut history = prefix_noise.clone();
+                for &tok in &seq[..seq.len() - 1] {
+                    history.push(tok as i64);
+                }
+
+                let mut logits = vec![0.5f32; vocab_size];
+                mask.apply_mask(&mut logits, &history);
+
+                let forbidden_next = *seq.last().unwrap() as usize;
+                prop_assert_eq!(logits[forbidden_next], f32::NEG_INFINITY);
+
+                if let Ok(chosen) = TokenMask::select_next_token(&logits) {
+                    prop_assert_ne!(logits[chosen as usize], f32::NEG_INFINITY);
+                }
+            }
+        }
     }
 }
