@@ -2,7 +2,7 @@
 
 use super::{AppMode, AppState, Backend, Bridge};
 use egui::{Color32, Margin};
-use hfm_core::pipeline::SeekDelta;
+use hfm_media::pipeline::SeekDelta;
 
 pub fn ui(ui: &mut egui::Ui, state: &mut AppState, bridge: &Bridge) {
     match state.mode {

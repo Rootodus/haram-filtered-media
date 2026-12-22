@@ -1,7 +1,8 @@
 Haram-Filtered Media: Remove haram content from video, audio, and web text locally (all components are currently works in progress).
 
-- crates/hfm-core (WIP): core media processing library for video person blackout and music removal, intended to be used by hfm-player.
-- crates/hfm-player (WIP): video and audio player (plan is to also support YouTube videos and online videos).
+- crates/hfm-ml (WIP): shared ONNX Runtime session management, unified filter traits, and asset path resolution.
+- crates/hfm-media (WIP): real-time audio/video media processing engine for video person blackout and music removal, used by hfm-player.
+- crates/hfm-player (WIP): native video and audio player with local file and YouTube streaming support.
 - crates/hfm-text-filter (WIP): local WebSocket server and control app for filtering/detoxifying text using an on-device BART ONNX model.
 - extensions/hfm-text-filter (WIP): browser extension that connects to hfm-text-filter to filter webpage text.
 - xtask (WIP): build and packaging tool for downloading models/runtimes and creating release bundles.

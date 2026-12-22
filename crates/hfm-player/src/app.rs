@@ -7,8 +7,8 @@ use crate::pipeline_manager::PipelineManager;
 use crate::pts_offset::SyncState;
 use crate::renderer::Renderer;
 use crossbeam_channel::{Receiver, unbounded};
-use hfm_core::coordination::{AudioClock, BufferingFlag, PlaybackState, SeekGeneration};
-use hfm_core::pipeline::SeekDelta;
+use hfm_media::coordination::{AudioClock, BufferingFlag, PlaybackState, SeekGeneration};
+use hfm_media::pipeline::SeekDelta;
 use parking_lot::Mutex;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
@@ -260,7 +260,7 @@ impl App {
                     #[cfg(not(feature = "no-default-video"))]
                     {
                         let default_path = format!(
-                            "{}/../hfm-core/assets/video_with_music.mp4",
+                            "{}/../hfm-media/assets/video_with_music.mp4",
                             env!("CARGO_MANIFEST_DIR")
                         );
                         std::path::PathBuf::from(default_path)

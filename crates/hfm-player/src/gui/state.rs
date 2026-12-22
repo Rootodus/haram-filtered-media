@@ -1,7 +1,7 @@
 //! Shared state between UI and pipeline.
 
 use crate::ytdlp::{ResolvedMedia, SearchResult};
-use hfm_core::coordination::PlaybackState;
+use hfm_media::coordination::PlaybackState;
 use std::path::PathBuf;
 
 /// Available execution backends for ONNX models.

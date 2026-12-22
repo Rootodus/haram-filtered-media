@@ -1,6 +1,6 @@
 # Playback Semantics
 
-Behavioral contract for `hfm-player` and `hfm-core`. Changes to playback must follow these rules.
+Behavioral contract for `hfm-player` and `hfm-media`. Changes to playback must follow these rules.
 
 1. **Single State Authority:** `PlaybackState` (`Stopped`, `Buffering`, `Playing`, `Paused`) is the sole playback status. No duplicate state enums.
 2. **Underrun (Slow ML):** Never drop frames or samples. If either buffer empties during `Playing`, enter `Buffering` (freeze video, mute audio) until refilled.

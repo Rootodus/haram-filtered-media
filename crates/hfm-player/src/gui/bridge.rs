@@ -2,7 +2,7 @@
 
 use crate::ytdlp::{ResolvedMedia, SearchResult, resolve_url, search_youtube};
 use crossbeam_channel::Sender;
-use hfm_core::pipeline::SeekDelta;
+use hfm_media::pipeline::SeekDelta;
 use std::path::PathBuf;
 
 /// Reserved variants (`Toggle*`, `Change*Backend`) for potentially future live-session controls.

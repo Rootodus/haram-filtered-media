@@ -3,7 +3,7 @@
 use crate::audio_output::resample_interleaved;
 use crate::config::{CHANNELS, SAMPLE_RATE};
 use crate::media_source::MediaSource;
-use hfm_core::pipeline::{HEIGHT, WIDTH};
+use hfm_media::pipeline::{HEIGHT, WIDTH};
 use oxideav::StreamDecoder;
 use oxideav::core::{
     AudioFrame, CodecParameters, Demuxer, Error, Frame, MediaType, PixelFormat, RuntimeContext,

@@ -1,7 +1,7 @@
 //! Video texture handling and quad rendering.
 
 use bytemuck::{Pod, Zeroable};
-use hfm_core::pipeline::{HEIGHT, WIDTH};
+use hfm_media::pipeline::{HEIGHT, WIDTH};
 use wgpu::util::DeviceExt;
 use wgpu::{
     BindGroup, BindGroupLayout, Buffer, Device, Queue, Sampler, ShaderModule, Texture, TextureView,

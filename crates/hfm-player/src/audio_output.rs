@@ -10,11 +10,8 @@ use ringbuf::traits::{Consumer, Observer, Producer, Split};
 
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
 
-use hfm_core::coordination::{AudioClock, BufferingFlag, SeekGeneration};
-use hfm_core::media_messages::ProcessedAudioChunk;
-
-// Import PlaybackState from gui module
-use hfm_core::coordination::PlaybackState;
+use hfm_media::coordination::{AudioClock, BufferingFlag, PlaybackState, SeekGeneration};
+use hfm_media::media_messages::ProcessedAudioChunk;
 
 const SPSC_CAPACITY: usize = 1_048_576; // ~12 s of stereo float
 
