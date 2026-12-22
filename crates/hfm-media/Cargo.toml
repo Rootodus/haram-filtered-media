@@ -1,18 +1,17 @@
 [package]
-name = "hfm-core"
+name = "hfm-media"
 version = "0.1.0"
 edition = "2024"
 license = "MIT OR Apache-2.0"
 publish = false
 
 [dependencies]
-# Core utilities
+hfm-ml = { path = "../hfm-ml" }
 anyhow = { workspace = true }
 crossbeam = { workspace = true }
 crossbeam-channel = { workspace = true }
 ndarray = { workspace = true }
 parking_lot = { workspace = true }
-thiserror = { workspace = true }
 tracing = { workspace = true }
 tracing-subscriber = { workspace = true, features = [
     "fmt",
@@ -20,18 +19,6 @@ tracing-subscriber = { workspace = true, features = [
     "registry",
     "sharded-slab",
 ] }
-
-# ML / ONNX
-[target.'cfg(any(target_os = "windows", target_os = "linux"))'.dependencies]
-ort = { workspace = true, features = ["openvino"] }
-
-[target.'cfg(target_os = "windows")'.dependencies]
-ort = { workspace = true, features = ["directml"] }
-
-[target.'cfg(target_vendor = "apple")'.dependencies]
-ort = { workspace = true, features = ["coreml"] }
-
-# Image processing (currently not used)
 fast_image_resize = { workspace = true, features = ["std"] }
 
 [dev-dependencies]

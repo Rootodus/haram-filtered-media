@@ -3,7 +3,7 @@ resolver = "2"
 members = [
     "xtask",
     "crates/hfm-ml",
-    "crates/hfm-core",
+    "crates/hfm-media",
     "crates/hfm-player",
     "crates/hfm-text-filter",
 ]

@@ -6,8 +6,9 @@ license = "MIT OR Apache-2.0"
 publish = false
 
 [dependencies]
-# Core library
-hfm-core = { path = "../hfm-core" }
+# Core media & ML libraries
+hfm-media = { path = "../hfm-media" }
+hfm-ml = { path = "../hfm-ml" }
 # Workspace dependencies
 mimalloc = { workspace = true }
 anyhow = { workspace = true }

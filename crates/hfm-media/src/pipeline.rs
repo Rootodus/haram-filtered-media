@@ -3,8 +3,8 @@
 
 use crate::buffer::{MediaBuffer, Pts, VideoFrame};
 use crate::coordination::{PlaybackState, SeekGeneration};
-use crate::filter::VideoFilter;
 use crate::memory::{PackedIndex, SlotPool};
+use hfm_ml::VideoFilter;
 use crate::ml::PeopleSegFilter;
 use crossbeam_channel::{Receiver, Sender, bounded};
 use std::sync::Arc;

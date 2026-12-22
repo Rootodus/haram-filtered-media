@@ -2402,7 +2402,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "7f24254aa9a54b5c858eaee2f5bccdb46aaf0e486a595ed5fd8f86ba55232a70"
 
 [[package]]
-name = "hfm-core"
+name = "hfm-media"
 version = "0.1.0"
 dependencies = [
  "anyhow",
@@ -2412,14 +2412,13 @@ dependencies = [
  "dhat",
  "fast_image_resize",
  "hdrhistogram",
+ "hfm-ml",
  "loom",
  "ndarray",
- "ort",
  "parking_lot 0.13.0",
  "pollster",
  "proptest",
  "static_assertions",
- "thiserror 2.0.21",
  "tracing",
  "tracing-subscriber",
 ]
@@ -2444,7 +2443,8 @@ dependencies = [
  "egui",
  "egui-wgpu",
  "egui-winit",
- "hfm-core",
+ "hfm-media",
+ "hfm-ml",
  "mimalloc",
  "naga",
  "oxideav",

@@ -8,10 +8,10 @@
 // execution on Intel Iris Xe hardware via DirectML.
 // ============================================================================
 
-use crate::filter::VideoFilter;
 use crate::ml::{SessionConfig, build_session};
 use anyhow::{Result, anyhow};
-use ort::{
+use hfm_ml::VideoFilter;
+use hfm_ml::ort::{
     session::Session,
     value::{Value, ValueType},
 };
