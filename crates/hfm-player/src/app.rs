@@ -87,11 +87,69 @@ impl App {
         }
     }
 
+    fn start_pipeline_with_input(&mut self, input: MediaInput) {
+        self.state.lock().mode = AppMode::Playback;
+        self.state.lock().is_loading = true;
+        self.sync_state.reset();
+
+        let (video_backend, audio_backend, filter_enabled, audio_enabled) = {
+            let state = self.state.lock();
+            (
+                state.video_backend,
+                state.audio_backend,
+                state.video_filter_enabled,
+                state.audio_processing_enabled,
+            )
+        };
+
+        match self.pipeline_manager.restart(
+            input,
+            video_backend,
+            audio_backend,
+            filter_enabled,
+            audio_enabled,
+        ) {
+            Ok(duration) => {
+                self.state.lock().total_duration_ns = duration;
+                self.has_audio = self.pipeline_manager.has_audio;
+                if !self.has_audio {
+                    self.buffering.set(false);
+                }
+                self.state.lock().playback_state = PlaybackState::Playing;
+                self.start_instant = Instant::now();
+            }
+            Err(e) => {
+                eprintln!("Restart failed: {}", e);
+                let mut state = self.state.lock();
+                state.log_lines.push(e);
+                state.mode = AppMode::Setup;
+                state.playback_state = PlaybackState::Paused;
+                state.is_loading = false;
+            }
+        }
+    }
+
     fn handle_gui_command(&mut self, cmd: GuiCommand) {
         match cmd {
             GuiCommand::LoadVideo(path) => {
-                self.state.lock().video_path = Some(path);
+                let mut state = self.state.lock();
+                state.video_path = Some(path);
+                state.stream_url.clear();
+                state.resolved_media = None;
                 // Don't restart automatically – wait for ConfirmSetup.
+            }
+            GuiCommand::StreamResolved(result) => {
+                self.state.lock().is_resolving_url = false;
+                match result {
+                    Ok(media) => {
+                        self.state.lock().resolved_media = Some(media.clone());
+                        self.start_pipeline_with_input(MediaInput::Stream(media));
+                    }
+                    Err(e) => {
+                        eprintln!("Stream resolve failed: {}", e);
+                        self.state.lock().log_lines.push(e);
+                    }
+                }
             }
             GuiCommand::ToggleVideoFilter => {
                 let mut state = self.state.lock();
@@ -155,78 +213,54 @@ impl App {
                     .store(state.volume.get(), Ordering::Release);
             }
             GuiCommand::ConfirmSetup => {
-                self.state.lock().mode = AppMode::Playback;
-                self.sync_state.reset();
-
-                // Determine video path
-                let video_path = {
-                    let state = self.state.lock();
-                    if let Some(path) = state.video_path.clone() {
-                        path
-                    } else {
-                        #[cfg(not(feature = "no-default-video"))]
-                        {
-                            let default_path = format!(
-                                "{}/../hfm-core/assets/video_with_music.mp4",
-                                env!("CARGO_MANIFEST_DIR")
-                            );
-                            std::path::PathBuf::from(default_path)
-                        }
-                        #[cfg(feature = "no-default-video")]
-                        {
-                            let mut state = state;
-                            // No default video in dist mode – show error and go back to Setup.
-                            eprintln!("No video selected. Choose a video file.");
-                            state.mode = AppMode::Setup;
-                            // Return early from the function.
-                            return;
-                        }
-                    }
-                };
-
-                // Store the path back if it was previously None (for dev mode)
-                {
-                    let mut state = self.state.lock();
-                    state.video_path = Some(video_path.clone());
-                    // Also set is_loading true
-                    state.is_loading = true;
-                }
-
-                // Now get the backends and other settings.
-                let (video_backend, audio_backend, filter_enabled, audio_enabled) = {
+                let (stream_url, cached_media, selected_path) = {
                     let state = self.state.lock();
                     (
-                        state.video_backend,
-                        state.audio_backend,
-                        state.video_filter_enabled,
-                        state.audio_processing_enabled,
+                        state.stream_url.trim().to_string(),
+                        state.resolved_media.clone(),
+                        state.video_path.clone(),
                     )
                 };
 
-                match self.pipeline_manager.restart(
-                    MediaInput::File(video_path),
-                    video_backend,
-                    audio_backend,
-                    filter_enabled,
-                    audio_enabled,
-                ) {
-                    Ok(duration) => {
-                        self.state.lock().total_duration_ns = duration;
-                        self.has_audio = self.pipeline_manager.has_audio;
-                        if !self.has_audio {
-                            self.buffering.set(false);
+                if !stream_url.is_empty() {
+                    if let Some(media) = cached_media {
+                        self.start_pipeline_with_input(MediaInput::Stream(media));
+                    } else {
+                        let mut state = self.state.lock();
+                        if !state.is_resolving_url {
+                            state.is_resolving_url = true;
+                            state.log_lines.push(format!("Resolving stream: {stream_url}"));
+                            self.bridge.resolve_stream_url(stream_url);
                         }
-                        self.state.lock().playback_state = PlaybackState::Playing;
-                        // Reset the fallback clock start time
-                        self.start_instant = Instant::now();
                     }
-                    Err(e) => {
-                        eprintln!("Restart failed: {}", e);
-                        self.state.lock().log_lines.push(e);
-                        self.state.lock().mode = AppMode::Setup;
-                        self.state.lock().playback_state = PlaybackState::Paused;
-                    }
+                    return;
                 }
+
+                let video_path = if let Some(path) = selected_path {
+                    path
+                } else {
+                    #[cfg(not(feature = "no-default-video"))]
+                    {
+                        let default_path = format!(
+                            "{}/../hfm-core/assets/video_with_music.mp4",
+                            env!("CARGO_MANIFEST_DIR")
+                        );
+                        std::path::PathBuf::from(default_path)
+                    }
+                    #[cfg(feature = "no-default-video")]
+                    {
+                        let mut state = self.state.lock();
+                        eprintln!("No video selected. Choose a file or enter a Stream URL.");
+                        state
+                            .log_lines
+                            .push("No video selected. Choose a file or enter a Stream URL.".into());
+                        state.mode = AppMode::Setup;
+                        return;
+                    }
+                };
+
+                self.state.lock().video_path = Some(video_path.clone());
+                self.start_pipeline_with_input(MediaInput::File(video_path));
             }
             GuiCommand::BackToSetup => {
                 self.pipeline_manager.stop();
