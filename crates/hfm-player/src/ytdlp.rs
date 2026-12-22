@@ -6,6 +6,7 @@ use std::process::Command;
 #[derive(Debug, Clone)]
 pub struct StreamEndpoint {
     pub url: String,
+    #[allow(dead_code)]
     pub headers: HashMap<String, String>,
 }
 

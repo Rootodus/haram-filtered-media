@@ -112,10 +112,6 @@ impl OxideSource {
         }
     }
 
-    pub fn new(path: &str) -> Result<Self, String> {
-        Self::open(&MediaInput::File(PathBuf::from(path)))
-    }
-
     fn from_muxed_demuxer(
         ctx: &RuntimeContext,
         dmx: Box<dyn Demuxer>,
