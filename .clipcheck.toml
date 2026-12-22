@@ -1,8 +1,9 @@
 [groups]
-1 = ["crates/hfm-text-filter", "extensions/hfm-text-filter"]
-2 = ["crates/hfm-core", "crates/hfm-player"]
+1 = ["crates/hfm-ml", "crates/hfm-text-filter", "extensions/hfm-text-filter"]
+2 = ["crates/hfm-ml", "crates/hfm-media", "crates/hfm-player"]
 all = [
-    "crates/hfm-core",
+    "crates/hfm-ml",
+    "crates/hfm-media",
     "crates/hfm-player",
     "crates/hfm-text-filter",
     "extensions/hfm-text-filter",
