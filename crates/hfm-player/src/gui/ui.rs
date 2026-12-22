@@ -199,7 +199,7 @@ if state.search_open {
         .resizable(true)
         .default_width(520.0)
         .default_height(380.0)
-        .show(ctx, |ui| {
+        .show(ui.ctx(), |ui| {
             ui.horizontal(|ui| {
                 let edit = ui.add(
                     egui::TextEdit::singleline(&mut state.search_query)
