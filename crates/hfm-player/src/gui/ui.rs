@@ -69,11 +69,31 @@ fn setup_ui(ui: &mut egui::Ui, state: &mut AppState, bridge: &Bridge) {
                         }
                         ui.label(match &state.video_path {
                             Some(p) => p.file_name().unwrap_or_default().to_string_lossy(),
+                            None if !state.stream_url.trim().is_empty() => {
+                                "Using Stream URL below".into()
+                            }
                             #[cfg(not(feature = "no-default-video"))]
                             None => "No video selected (default will be used)".into(),
                             #[cfg(feature = "no-default-video")]
-                            None => "No video selected. Choose a video file.".into(),
+                            None => "No video selected. Choose a file or enter a URL.".into(),
                         });
+                    });
+
+                    ui.add_space(8.0);
+
+                    ui.horizontal(|ui| {
+                        ui.label("Stream URL:");
+                        let response = ui.add(
+                            egui::TextEdit::singleline(&mut state.stream_url)
+                                .hint_text("https://youtube.com...")
+                                .desired_width(320.0),
+                        );
+                        if response.changed() {
+                            state.resolved_media = None;
+                            if !state.stream_url.trim().is_empty() {
+                                state.video_path = None;
+                            }
+                        }
                     });
 
                     ui.add_space(10.0);
@@ -143,10 +163,18 @@ fn setup_ui(ui: &mut egui::Ui, state: &mut AppState, bridge: &Bridge) {
 
                     ui.add_space(20.0);
 
-                    if ui.button("Confirm & Play").clicked() {
+                    let btn_label = if state.is_resolving_url {
+                        "Resolving URL..."
+                    } else {
+                        "Confirm & Play"
+                    };
+                    if ui
+                        .add_enabled(!state.is_resolving_url, egui::Button::new(btn_label))
+                        .clicked()
+                    {
                         bridge.send(super::GuiCommand::ConfirmSetup);
                     }
-                    ui.label("If no video is selected, a default video will be used.");
+                    ui.label("Enter a Stream URL, pick a file, or leave empty for default.");
 
                     ui.add_space(10.0);
                     if let Some(last) = state.log_lines.last() {
