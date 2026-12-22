@@ -1,0 +1,21 @@
+[package]
+name = "hfm-ml"
+version = "0.1.0"
+edition = "2024"
+license = "MIT OR Apache-2.0"
+publish = false
+
+[dependencies]
+anyhow = { workspace = true }
+
+[target.'cfg(any(target_os = "windows", target_os = "linux"))'.dependencies]
+ort = { workspace = true, features = ["openvino"] }
+
+[target.'cfg(target_os = "windows")'.dependencies]
+ort = { workspace = true, features = ["directml"] }
+
+[target.'cfg(target_vendor = "apple")'.dependencies]
+ort = { workspace = true, features = ["coreml"] }
+
+[target.'cfg(not(any(target_os = "windows", target_os = "linux", target_vendor = "apple")))'.dependencies]
+ort = { workspace = true }

@@ -2425,6 +2425,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "hfm-ml"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "ort",
+]
+
+[[package]]
 name = "hfm-player"
 version = "0.1.0"
 dependencies = [
