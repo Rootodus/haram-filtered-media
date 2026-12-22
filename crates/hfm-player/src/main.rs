@@ -12,6 +12,7 @@ mod oxide_source;
 mod pipeline_manager;
 mod pts_offset;
 mod renderer;
+mod ytdlp;
 
 use app::App;
 use winit::event_loop::EventLoop;

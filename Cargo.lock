@@ -2446,6 +2446,8 @@ dependencies = [
  "pollster",
  "rfd",
  "ringbuf",
+ "serde",
+ "serde_json",
  "wgpu",
  "winit",
 ]
