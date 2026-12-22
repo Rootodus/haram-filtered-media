@@ -14,6 +14,40 @@ use std::collections::VecDeque;
 use std::fs::File;
 use std::path::Path;
 use std::time::Duration;
+use crate::ytdlp::{ResolvedMedia, ResolvedStreams};
+use oxideav::core::registry::source::SourceOutput;
+use std::path::PathBuf;
+
+/// Input source passed into `OxideSource` and `PipelineManager`.
+#[derive(Debug, Clone)]
+pub enum MediaInput {
+    File(PathBuf),
+    Stream(ResolvedMedia),
+}
+
+fn open_demuxer_from_uri(
+    ctx: &RuntimeContext,
+    uri: &str,
+    ext_hint: Option<&str>,
+) -> Result<Box<dyn Demuxer>, String> {
+    let mut bytes_src = match ctx
+        .sources
+        .open(uri)
+        .map_err(|e| format!("Failed to open '{}': {:?}", uri, e))?
+    {
+        SourceOutput::Bytes(src) => src,
+        _ => return Err(format!("Unsupported non-byte source for '{}'", uri)),
+    };
+
+    let fmt_name = ctx
+        .containers
+        .probe_input(&mut *bytes_src, ext_hint)
+        .map_err(|e| format!("Failed to probe media format: {:?}", e))?;
+
+    ctx.containers
+        .open_demuxer(&fmt_name, bytes_src, &ctx.codecs)
+        .map_err(|e| format!("Failed to open demuxer ({}): {:?}", fmt_name, e))
+}
 
 struct AudioTrack {
     idx: u32,
