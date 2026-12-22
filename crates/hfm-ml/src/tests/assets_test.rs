@@ -1,8 +1,9 @@
 #[cfg(test)]
 mod tests {
-
+    use super::*;
     use crate::candidate_base_dirs;
     use crate::resolve_asset_path;
+    use std::path::{Path, PathBuf};
 
     #[test]
     fn test_candidate_base_dirs_includes_fallback_last() {

@@ -1,7 +1,11 @@
 #[cfg(test)]
 mod tests {
-
+    use super::*;
     use crate::gui::AppState;
+    use hfm_media::coordination::PlaybackState;
+    use proptest::prelude::*;
+    use std::path::PathBuf;
+
     use crate::gui::state::Volume;
     use proptest::prelude::*;
 

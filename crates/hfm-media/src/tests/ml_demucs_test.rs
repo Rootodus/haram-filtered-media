@@ -1,7 +1,7 @@
 #[cfg(test)]
 mod tests {
-
     use crate::ml::DemucsConfig;
+    use crate::ml::ExecutionProvider;
     use crate::ml::demucs::interleaved_to_planar;
 
     #[test]

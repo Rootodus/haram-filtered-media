@@ -1,6 +1,7 @@
 #[cfg(test)]
 mod tests {
 
+    use super::*;
     use crate::pipeline::FrameSource;
     use crate::pipeline::PipelineController;
     use crate::pipeline::PlaybackState;
@@ -8,8 +9,10 @@ mod tests {
     use crate::pipeline::SeekGeneration;
     use crate::pipeline::VIDEO_SLOT_SIZE;
     use std::collections::VecDeque;
-    use std::sync::atomic::AtomicUsize;
-    use std::time::Instant;
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicU8, AtomicUsize, Ordering};
+    use std::thread;
+    use std::time::{Duration, Instant};
 
     struct MockSource {
         frames: Arc<parking_lot::Mutex<VecDeque<PullOutcome>>>,

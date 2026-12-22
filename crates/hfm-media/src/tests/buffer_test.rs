@@ -142,7 +142,7 @@ mod tests {
                         let frame_gen = (current_epoch as i64 + gen_offset).max(0) as u64;
                         let pts = last_pts + pts_delta;
                         let frame = VideoFrame {
-                            pts: pts(pts),
+                            pts: Pts(pts),
                             slot: 0,
                             data: Vec::new(),
                             seek_gen: frame_gen,
