@@ -1,6 +1,6 @@
 #[cfg(test)]
 mod tests {
-    use super::*;
+
     use proptest::prelude::*;
 
     fn dummy_video(pts: u64) -> VideoFrame {

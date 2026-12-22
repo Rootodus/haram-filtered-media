@@ -1,6 +1,6 @@
 #[cfg(test)]
 mod tests {
-    use super::*;
+
     use crate::filter::UppercaseFilter;
     use futures_util::{SinkExt, StreamExt};
     use tokio_tungstenite::connect_async;
