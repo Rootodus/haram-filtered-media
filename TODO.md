@@ -3,6 +3,8 @@
 > **Note:** Ordered roughly by dependency and risk reduction (safety net -> measurement -> model upgrades -> new features), not a strict lock. Independent tracks (e.g., browser extension, licensing) can be tackled in any order.
 
 ## 1. Safety Net & Testing
+> **Testing Scope:** Use tests as a regression shield for real playback, not a parser-level perfection checklist. Prioritize user-visible bugs (crashes, deadlocks, A/V desync, stream URL parsing); quarantine harmless or synthetic edge cases with `#[ignore = "..."]` instead of making risky pipeline edits.
+
 - [ ] **Add targeted unit, property, & mutation tests:** Cover pure state machines and invariants in `SEMANTICS.md` (`MediaBuffer` flush/seek epochs, `SyncState` A/V clock math, `ytdlp` JSON parsing, and text Trie/regex masking) using `proptest` where appropriate. Keep heavy ONNX inference tests `#[ignore]` so `cargo test` and `cargo-mutants` stay fast.
 
 ## 2. Measurement & ML Upgrades (`hfm-media`, `hfm-ml`)
