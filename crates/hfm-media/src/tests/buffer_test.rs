@@ -1,6 +1,5 @@
 #[cfg(test)]
 mod tests {
-
     use crate::VideoFrame;
     use crate::buffer::BufferState;
     use crate::buffer::MediaBuffer;

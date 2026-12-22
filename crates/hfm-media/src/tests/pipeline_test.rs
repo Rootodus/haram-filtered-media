@@ -1,7 +1,5 @@
 #[cfg(test)]
 mod tests {
-
-    use super::*;
     use crate::pipeline::FrameSource;
     use crate::pipeline::PipelineController;
     use crate::pipeline::PlaybackState;

@@ -1,6 +1,5 @@
 #[cfg(test)]
 mod tests {
-
     use crate::pts_offset::SyncState;
     use proptest::prelude::*;
 

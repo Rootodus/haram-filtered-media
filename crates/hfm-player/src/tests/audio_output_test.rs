@@ -1,6 +1,5 @@
 #[cfg(test)]
 mod tests {
-
     use crate::audio_output::resample_interleaved;
     use proptest::prelude::*;
 

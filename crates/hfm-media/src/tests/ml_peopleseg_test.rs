@@ -1,6 +1,5 @@
 #[cfg(test)]
 mod tests {
-
     use crate::ml::PeopleSegFilter;
 
     #[test]

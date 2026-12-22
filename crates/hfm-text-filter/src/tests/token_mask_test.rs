@@ -1,6 +1,5 @@
 #[cfg(test)]
 mod tests {
-
     use crate::token_mask::TokenMask;
     use crate::token_mask::TrieNode;
     use proptest::prelude::*;

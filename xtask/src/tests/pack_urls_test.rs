@@ -1,6 +1,5 @@
 #[cfg(test)]
 mod tests {
-
     use crate::pack::urls::OPENVINO_VERSION;
     use crate::pack::urls::QJS_VERSION;
     use crate::pack::urls::YTDLP_VERSION;

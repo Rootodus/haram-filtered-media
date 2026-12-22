@@ -1,6 +1,5 @@
 #[cfg(test)]
 mod tests {
-
     use crate::ytdlp::ResolvedStreams;
     use crate::ytdlp::YtdlpOutput;
     use crate::ytdlp::format_duration_secs;

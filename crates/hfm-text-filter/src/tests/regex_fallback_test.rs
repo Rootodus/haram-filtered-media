@@ -1,6 +1,5 @@
 #[cfg(test)]
 mod tests {
-
     use crate::regex_fallback::RegexFallback;
     use proptest::prelude::*;
 

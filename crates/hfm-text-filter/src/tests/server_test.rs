@@ -1,6 +1,5 @@
 #[cfg(test)]
 mod tests {
-    use super::*;
     use crate::filter::UppercaseFilter;
     use crate::server::AppState;
     use crate::server::FilterRequest;
