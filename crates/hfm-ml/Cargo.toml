@@ -19,3 +19,6 @@ ort = { workspace = true, features = ["coreml"] }
 
 [target.'cfg(not(any(target_os = "windows", target_os = "linux", target_vendor = "apple")))'.dependencies]
 ort = { workspace = true }
+
+[lints]
+workspace = true

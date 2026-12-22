@@ -51,3 +51,6 @@ default = []
 only-gui-no-console = [] # enables GUI-only mode (no console on Windows)
 no-default-video = []    # Disables default video fallback for distribution
 dhat = ["dep:dhat"]
+
+[lints]
+workspace = true
