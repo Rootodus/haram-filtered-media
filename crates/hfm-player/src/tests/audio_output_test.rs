@@ -1,4 +1,4 @@
-use crate::audio_output::resample_interleaved;
+use super::*;
 use proptest::prelude::*;
 
 #[test]

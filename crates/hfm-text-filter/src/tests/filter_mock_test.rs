@@ -1,6 +1,4 @@
-use crate::filter::NoopFilter;
-use crate::filter::TextFilter;
-use crate::filter::UppercaseFilter;
+use super::*;
 use crate::types::RawChunk;
 
 #[test]

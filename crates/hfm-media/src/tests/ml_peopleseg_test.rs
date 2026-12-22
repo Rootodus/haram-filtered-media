@@ -1,4 +1,4 @@
-use crate::ml::PeopleSegFilter;
+use super::*;
 
 #[test]
 fn test_dilate_mask_noop_and_empty() {

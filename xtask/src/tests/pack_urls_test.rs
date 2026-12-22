@@ -1,9 +1,4 @@
-use crate::pack::urls::OPENVINO_VERSION;
-use crate::pack::urls::QJS_VERSION;
-use crate::pack::urls::YTDLP_VERSION;
-use crate::pack::urls::openvino_url;
-use crate::pack::urls::qjs_url;
-use crate::pack::urls::ytdlp_url;
+use super::*;
 
 #[test]
 fn test_generated_urls_contain_pinned_versions() {

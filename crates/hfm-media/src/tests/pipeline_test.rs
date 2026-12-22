@@ -1,14 +1,7 @@
-use crate::pipeline::FrameSource;
-use crate::pipeline::PipelineController;
-use crate::pipeline::PlaybackState;
-use crate::pipeline::PullOutcome;
-use crate::pipeline::SeekGeneration;
-use crate::pipeline::VIDEO_SLOT_SIZE;
+use super::*;
 use std::collections::VecDeque;
-use std::sync::Arc;
-use std::sync::atomic::{AtomicU8, AtomicUsize, Ordering};
-use std::thread;
-use std::time::{Duration, Instant};
+use std::sync::atomic::AtomicUsize;
+use std::time::Instant;
 
 struct MockSource {
     frames: Arc<parking_lot::Mutex<VecDeque<PullOutcome>>>,

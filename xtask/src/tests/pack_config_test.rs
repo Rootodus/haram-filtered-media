@@ -1,4 +1,4 @@
-use crate::get_config;
+use super::*;
 
 #[test]
 fn test_get_config_and_paths() {

@@ -1,9 +1,5 @@
-use crate::gui::AppState;
-use hfm_media::coordination::PlaybackState;
+use super::*;
 use proptest::prelude::*;
-use std::path::PathBuf;
-
-use crate::gui::state::Volume;
 
 #[test]
 fn test_volume_boundaries_and_overflow() {

@@ -1,4 +1,4 @@
-use crate::memory::SlotPool;
+use super::*;
 
 #[test]
 fn test_claim_release_single() {

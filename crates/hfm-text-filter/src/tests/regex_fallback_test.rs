@@ -1,4 +1,4 @@
-use crate::regex_fallback::RegexFallback;
+use super::*;
 use proptest::prelude::*;
 
 fn make(words: &[&str]) -> RegexFallback {

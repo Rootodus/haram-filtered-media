@@ -1,4 +1,4 @@
-use crate::pts_offset::SyncState;
+use super::*;
 use proptest::prelude::*;
 
 #[test]
