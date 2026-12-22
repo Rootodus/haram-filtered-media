@@ -1,6 +1,10 @@
 #[cfg(test)]
 mod tests {
 
+    use crate::coordination::AudioClock;
+    use crate::coordination::BufferingFlag;
+    use crate::coordination::PlaybackState;
+    use crate::coordination::SeekGeneration;
     use proptest::prelude::*;
 
     #[test]

@@ -1,6 +1,9 @@
 #[cfg(test)]
 mod tests {
 
+    use crate::ExecutionProvider;
+    use crate::SessionConfig;
+
     #[test]
     fn test_session_config_defaults_and_thread_bounds() {
         let video = SessionConfig::video_default();

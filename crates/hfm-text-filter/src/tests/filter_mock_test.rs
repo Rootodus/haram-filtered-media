@@ -1,6 +1,9 @@
 #[cfg(test)]
 mod tests {
 
+    use crate::filter::NoopFilter;
+    use crate::filter::TextFilter;
+    use crate::filter::UppercaseFilter;
     use crate::types::RawChunk;
 
     #[test]

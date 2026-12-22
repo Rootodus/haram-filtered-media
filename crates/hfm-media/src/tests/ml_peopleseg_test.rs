@@ -1,6 +1,8 @@
 #[cfg(test)]
 mod tests {
 
+    use crate::ml::PeopleSegFilter;
+
     #[test]
     fn test_dilate_mask_noop_and_empty() {
         assert!(PeopleSegFilter::dilate_mask(&[], 0, 0, 3, 1).is_empty());

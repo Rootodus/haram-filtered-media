@@ -1,6 +1,8 @@
 #[cfg(test)]
 mod tests {
 
+    use crate::gui::AppState;
+    use crate::gui::state::Volume;
     use proptest::prelude::*;
 
     #[test]

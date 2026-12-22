@@ -1,6 +1,7 @@
 #[cfg(test)]
 mod tests {
 
+    use crate::regex_fallback::RegexFallback;
     use proptest::prelude::*;
 
     fn make(words: &[&str]) -> RegexFallback {

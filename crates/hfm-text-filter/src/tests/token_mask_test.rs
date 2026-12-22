@@ -1,6 +1,8 @@
 #[cfg(test)]
 mod tests {
 
+    use crate::token_mask::TokenMask;
+    use crate::token_mask::TrieNode;
     use proptest::prelude::*;
 
     // Helper to build a mask using our mock data

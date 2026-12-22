@@ -1,6 +1,9 @@
 #[cfg(test)]
 mod tests {
 
+    use crate::ml::DemucsConfig;
+    use crate::ml::demucs::interleaved_to_planar;
+
     #[test]
     fn test_interleaved_to_planar_layout() {
         // 3 stereo frames: [L0, R0, L1, R1, L2, R2]

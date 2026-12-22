@@ -1,6 +1,10 @@
 #[cfg(test)]
 mod tests {
 
+    use crate::VideoFrame;
+    use crate::buffer::BufferState;
+    use crate::buffer::MediaBuffer;
+    use crate::buffer::Pts;
     use proptest::prelude::*;
 
     fn dummy_video(pts: u64) -> VideoFrame {
@@ -138,7 +142,7 @@ mod tests {
                         let frame_gen = (current_epoch as i64 + gen_offset).max(0) as u64;
                         let pts = last_pts + pts_delta;
                         let frame = VideoFrame {
-                            pts: Pts(pts),
+                            pts: pts(pts),
                             slot: 0,
                             data: Vec::new(),
                             seek_gen: frame_gen,

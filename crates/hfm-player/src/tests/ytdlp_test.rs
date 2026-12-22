@@ -1,6 +1,11 @@
 #[cfg(test)]
 mod tests {
 
+    use crate::ytdlp::ResolvedStreams;
+    use crate::ytdlp::YtdlpOutput;
+    use crate::ytdlp::into_resolved_media;
+    use crate::ytdlp::resolve_url;
+
     #[test]
     fn test_format_duration_secs() {
         assert_eq!(format_duration_secs(None), "LIVE / --:--");

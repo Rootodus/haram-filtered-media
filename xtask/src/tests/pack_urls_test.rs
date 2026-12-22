@@ -1,6 +1,11 @@
 #[cfg(test)]
 mod tests {
 
+    use crate::pack::urls::QJS_VERSION;
+    use crate::pack::urls::YTDLP_VERSION;
+    use crate::pack::urls::qjs_url;
+    use crate::pack::urls::ytdlp_url;
+
     #[test]
     fn test_generated_urls_contain_pinned_versions() {
         let ov = openvino_url().expect("openvino_url should succeed on supported OS");

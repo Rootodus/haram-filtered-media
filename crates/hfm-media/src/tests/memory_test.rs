@@ -1,6 +1,8 @@
 #[cfg(test)]
 mod tests {
 
+    use crate::memory::SlotPool;
+
     #[test]
     fn test_claim_release_single() {
         const SIZE: usize = 128;

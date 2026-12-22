@@ -1,6 +1,8 @@
 #[cfg(test)]
 mod tests {
 
+    use crate::setup::parse_banned_words;
+    use crate::setup::resolve_config_in_dirs;
     use std::fs;
     use tempfile::tempdir;
 

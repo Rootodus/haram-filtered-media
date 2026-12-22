@@ -2,7 +2,11 @@
 mod tests {
 
     use crate::filter::UppercaseFilter;
+    use crate::server::FilterRequest;
+    use crate::server::FilterResponse;
+    use crate::server::run_server;
     use futures_util::{SinkExt, StreamExt};
+    use std::sync::Mutex;
     use tokio_tungstenite::connect_async;
     use tokio_tungstenite::tungstenite::Message as WsMessage;
 

@@ -1,6 +1,9 @@
 #[cfg(test)]
 mod tests {
 
+    use crate::candidate_base_dirs;
+    use crate::resolve_asset_path;
+
     #[test]
     fn test_candidate_base_dirs_includes_fallback_last() {
         let fallback = Path::new("/custom/dev/fallback");

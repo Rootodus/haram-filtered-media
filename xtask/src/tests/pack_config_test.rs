@@ -1,6 +1,8 @@
 #[cfg(test)]
 mod tests {
 
+    use crate::get_config;
+
     #[test]
     fn test_get_config_and_paths() {
         let cfg = get_config("hfm-player").expect("hfm-player config should exist");
