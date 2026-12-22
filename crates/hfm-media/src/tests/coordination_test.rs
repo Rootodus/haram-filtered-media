@@ -20,6 +20,15 @@ fn test_audio_clock_ignores_advance_when_uninitialized() {
 
     clock.advance_by_frames(1024, 48_000);
     assert_eq!(clock.now_ns(), 2_000_000_000);
+
+    // Resetting clears the clock back to 0 and marks it uninitialized.
+    clock.set_base_pts(9_000_000_000);
+    assert!(clock.is_initialized());
+    clock.reset();
+    assert!(!clock.is_initialized());
+    assert_eq!(clock.now_ns(), 0);
+    clock.advance_by_frames(1024, 48_000);
+    assert_eq!(clock.now_ns(), 0);
 }
 
 #[test]

@@ -64,6 +64,17 @@ fn test_into_resolved_media_muxed_and_split() {
         }
         _ => panic!("Expected Split streams"),
     }
+
+    // 3. Split formats where only video has a valid URL -> falls back to Muxed
+    let video_only_split = r#"{
+            "requested_formats": [
+                { "url": "https://example.com/video.mp4", "vcodec": "avc1", "acodec": "none" },
+                { "url": "", "vcodec": "none", "acodec": "mp4a" }
+            ]
+        }"#;
+    let raw_vo: YtdlpOutput = serde_json::from_str(video_only_split).unwrap();
+    let resolved_vo = into_resolved_media(raw_vo).unwrap();
+    assert!(matches!(resolved_vo.streams, ResolvedStreams::Muxed(_)));
 }
 
 #[test]

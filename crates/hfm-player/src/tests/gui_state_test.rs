@@ -3,11 +3,16 @@ use proptest::prelude::*;
 
 #[test]
 fn test_volume_boundaries_and_overflow() {
-    let mut vol = Volume::new(250);
-    assert_eq!(vol.get(), 100);
+    let mut vol = Volume::new(50);
+    assert_eq!(vol.get(), 50);
+
+    vol.step_up(25);
+    assert_eq!(vol.get(), 75);
 
     vol.step_up(50);
     assert_eq!(vol.get(), 100);
+
+    assert_eq!(Volume::new(250).get(), 100);
 
     vol.step_down(150);
     assert_eq!(vol.get(), 0);
