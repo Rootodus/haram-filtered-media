@@ -5,6 +5,8 @@ node_modules/
 .wxt/
 .relay/
 fallbacks/
+mutants.out/
+mutants.out.old/
 .cargo/*
 !.cargo/config.toml
 *.exe
