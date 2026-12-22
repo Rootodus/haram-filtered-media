@@ -1,0 +1,21 @@
+# Project TODO
+
+> **Note:** Ordered roughly by dependency and risk reduction (safety net -> measurement -> model upgrades -> new features), not a strict lock. Independent tracks (e.g., browser extension, licensing) can be tackled in any order.
+
+## 1. Safety Net & Testing
+- [ ] **Add targeted unit, property, & mutation tests:** Cover pure state machines and invariants in `SEMANTICS.md` (`MediaBuffer` flush/seek epochs, `SyncState` A/V clock math, `ytdlp` JSON parsing, and text Trie/regex masking) using `proptest` where appropriate. Keep heavy ONNX inference tests `#[ignore]` so `cargo test` and `cargo-mutants` stay fast.
+
+## 2. Measurement & ML Upgrades (`hfm-media`, `hfm-ml`)
+- [ ] **Profile ML & A/V latency:** Benchmark 0-ML, video-only, audio-only, and full-ML pipelines (`flamegraph` / `criterion`) to establish a baseline.
+- [ ] **Upgrade audio music-removal model:** Replace 4-stem `htdemucs` with a faster 2-stem vocal-isolation ONNX model.
+- [ ] **Improve person blackout accuracy:** Reduce `pphumanseg` non-human false positives (confidence thresholding, temporal smoothing, or a lighter modern segmentation ONNX model).
+- [ ] **Add female-to-male voice conversion:** Classify voice pitch/gender and convert female speech to a natural male tone while passing male speech through untouched.
+
+## 3. Text Filter & Compliance
+- [ ] **Finish browser extension (`extensions/hfm-text-filter`):** Complete WXT extension integration with the `hfm-text-filter` Axum WebSocket server.
+- [ ] **Model licensing & attribution:** Create `THIRD_PARTY_LICENSES.md` covering all bundled ONNX models/runtimes and include it in `xtask` release bundles.
+
+## 4. Backlog / Nice-to-Have
+- [ ] Enable `parking_lot` background deadlock detector in debug builds.
+- [ ] Consolidate playback timing/underrun state transitions in `pipeline_manager.rs`.
+- [ ] Extract reusable video surface widget crate if a second UI consumer is added.
