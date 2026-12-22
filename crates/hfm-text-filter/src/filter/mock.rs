@@ -43,6 +43,7 @@ impl TextFilter for NoopFilter {}
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::types::RawChunk;
 
     #[test]
     fn test_uppercase() {
