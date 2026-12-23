@@ -15,6 +15,20 @@ pub enum ExecutionProvider {
     CoreML,
 }
 
+impl ExecutionProvider {
+    /// Optimal graph optimization level for this execution provider.
+    /// CPU uses `Level3` for MLAS kernel fusion and `NCHWc` vectorization;
+    /// GPU/hardware compilers use `Level1` to preserve standard ONNX ops.
+    pub fn default_optimization_level(&self) -> GraphOptimizationLevel {
+        match self {
+            ExecutionProvider::Cpu => GraphOptimizationLevel::Level3,
+            ExecutionProvider::DirectML
+            | ExecutionProvider::OpenVINO { .. }
+            | ExecutionProvider::CoreML => GraphOptimizationLevel::Level1,
+        }
+    }
+}
+
 /// Configuration for an ONNX session.
 #[derive(Debug, Clone)]
 pub struct SessionConfig {
@@ -40,27 +54,27 @@ impl SessionConfig {
         #[cfg(not(any(target_os = "windows", target_os = "linux", target_vendor = "apple")))]
         let provider = ExecutionProvider::Cpu;
 
+        let optimization_level = provider.default_optimization_level();
         Self {
             provider,
             intra_threads: 1,
             inter_threads: 1,
-            optimization_level: GraphOptimizationLevel::Level1,
+            optimization_level,
             disable_cpu_fallback: false,
         }
     }
 
-    /// Default configuration for the audio model (HT-Demucs).
-    /// Uses CPU with half of the available logical cores, capped at 4.
+    /// Default configuration for the audio model (DTTNet / UVR MDX-Net).
+    /// Uses all logical cores on CPU with `Level3` fusion; GPU providers use `Level1`.
     pub fn audio_default() -> Self {
         let cores = std::thread::available_parallelism()
             .map(|n| n.get())
             .unwrap_or(4);
-        let intra = (cores / 2).clamp(1, 4);
         Self {
             provider: ExecutionProvider::Cpu,
-            intra_threads: intra,
+            intra_threads: cores,
             inter_threads: 1,
-            optimization_level: GraphOptimizationLevel::Disable,
+            optimization_level: GraphOptimizationLevel::Level3,
             disable_cpu_fallback: false,
         }
     }

@@ -66,6 +66,7 @@ pub struct SpectrogramSepConfig {
 impl SpectrogramSepConfig {
     pub fn to_session_config(&self) -> SessionConfig {
         let mut cfg = SessionConfig::audio_default();
+        cfg.optimization_level = self.provider.default_optimization_level();
         cfg.provider = self.provider.clone();
         cfg
     }
