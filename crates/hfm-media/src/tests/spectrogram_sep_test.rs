@@ -3,10 +3,12 @@ use super::*;
 fn assert_stft_roundtrip(spec: SpectrogramModelSpec) {
     let win = spec.window_samples();
     let mut signal = vec![0.0f32; win * 2];
+    let f1 = 64.0 * SAMPLE_RATE as f32 / spec.n_fft as f32;
+    let f2 = 128.0 * SAMPLE_RATE as f32 / spec.n_fft as f32;
     for i in 0..win {
         let t = i as f32 / SAMPLE_RATE as f32;
-        signal[i * 2] = 0.5 * (2.0 * std::f32::consts::PI * 440.0 * t).sin();
-        signal[i * 2 + 1] = 0.3 * (2.0 * std::f32::consts::PI * 880.0 * t).cos();
+        signal[i * 2] = 0.5 * (2.0 * std::f32::consts::PI * f1 * t).sin();
+        signal[i * 2 + 1] = 0.3 * (2.0 * std::f32::consts::PI * f2 * t).cos();
     }
 
     let mut proc = StereoStftProcessor::new(spec);
