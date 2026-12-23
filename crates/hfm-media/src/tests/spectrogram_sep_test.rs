@@ -16,12 +16,14 @@ fn assert_stft_roundtrip(spec: SpectrogramModelSpec) {
     proc.forward_stereo(&signal, &mut tensor).unwrap();
     proc.inverse_stereo(&tensor, &mut reconstructed).unwrap();
 
-    // Frame 255 ends at `255 * hop + n_fft`; after subtracting `pad = n_fft / 2`,
-    // full COLA overlap covers `[0 .. win - hop_length - pad]`.
+    // Frame 0 starts at `0` in `padded_mono` (covering `[-pad .. +pad]`) with a slope
+    // discontinuity at `i = pad` from reflection padding; bins > dim_f are zeroed,
+    // so check interior `[pad .. win - hop_length - pad]` away from boundary kinks.
+    let check_start = (spec.n_fft / 2) * 2;
     let check_end = (win - spec.hop_length - spec.n_fft / 2) * 2;
-    let max_err = signal[..check_end]
+    let max_err = signal[check_start..check_end]
         .iter()
-        .zip(&reconstructed[..check_end])
+        .zip(&reconstructed[check_start..check_end])
         .map(|(a, b)| (a - b).abs())
         .fold(0.0f32, f32::max);
 
