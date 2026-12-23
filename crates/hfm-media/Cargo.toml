@@ -21,6 +21,7 @@ tracing-subscriber = { workspace = true, features = [
 ] }
 
 [dev-dependencies]
+criterion = { workspace = true }
 bytemuck = { workspace = true, features = ["derive"] }
 dhat = { workspace = true }
 hdrhistogram = { workspace = true }
@@ -28,6 +29,10 @@ loom = { workspace = true }
 pollster = { workspace = true }
 proptest = { workspace = true }
 static_assertions = { workspace = true }
+
+[[bench]]
+name = "ml_latency"
+harness = false
 
 [lints]
 workspace = true
