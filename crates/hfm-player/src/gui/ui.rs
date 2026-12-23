@@ -111,7 +111,7 @@ fn setup_ui(ui: &mut egui::Ui, state: &mut AppState, bridge: &Bridge) {
                     ui.horizontal(|ui| {
                         ui.checkbox(
                             &mut state.audio_processing_enabled,
-                            "Enable Audio Processing (HT-Demucs)",
+                            "Enable Audio Processing (Vocal Isolation)",
                         );
                     });
 
@@ -162,6 +162,21 @@ fn setup_ui(ui: &mut egui::Ui, state: &mut AppState, bridge: &Bridge) {
                                     Backend::CoreML,
                                     "CoreML",
                                 );
+                            });
+                    });
+
+                    ui.horizontal(|ui| {
+                        ui.label("Vocal Model:");
+                        egui::ComboBox::from_id_salt("vocal_model")
+                            .selected_text(state.vocal_model.display_name())
+                            .show_ui(ui, |ui| {
+                                for model in hfm_media::ml::VocalModel::ALL {
+                                    ui.selectable_value(
+                                        &mut state.vocal_model,
+                                        model,
+                                        model.display_name(),
+                                    );
+                                }
                             });
                     });
 

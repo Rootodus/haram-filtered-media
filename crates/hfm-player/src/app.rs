@@ -92,11 +92,12 @@ impl App {
         self.state.lock().is_loading = true;
         self.sync_state.reset();
 
-        let (video_backend, audio_backend, filter_enabled, audio_enabled) = {
+        let (video_backend, audio_backend, vocal_model, filter_enabled, audio_enabled) = {
             let state = self.state.lock();
             (
                 state.video_backend,
                 state.audio_backend,
+                state.vocal_model,
                 state.video_filter_enabled,
                 state.audio_processing_enabled,
             )
@@ -106,6 +107,7 @@ impl App {
             input,
             video_backend,
             audio_backend,
+            vocal_model,
             filter_enabled,
             audio_enabled,
         ) {
@@ -182,6 +184,9 @@ impl App {
             }
             GuiCommand::ChangeAudioBackend(backend) => {
                 self.state.lock().audio_backend = backend;
+            }
+            GuiCommand::ChangeVocalModel(model) => {
+                self.state.lock().vocal_model = model;
             }
             GuiCommand::TogglePlayPause => {
                 let can_toggle = self.state.lock().is_video_loaded();

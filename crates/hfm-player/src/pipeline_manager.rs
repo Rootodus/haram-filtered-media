@@ -7,7 +7,9 @@ use crate::oxide_source::{MediaInput, OxideSource};
 use crossbeam_channel::{Receiver, Sender, bounded};
 use hfm_media::coordination::{AudioClock, BufferingFlag, PlaybackState, SeekGeneration};
 use hfm_media::media_messages::{ProcessedAudioChunk, RawAudioChunk, RawVideoFrame};
-use hfm_media::ml::{DemucsConfig, PeopleSegFilter, spawn_demucs_worker};
+use hfm_media::ml::{
+    PeopleSegFilter, SpectrogramSepConfig, VocalModel, spawn_spectrogram_sep_worker,
+};
 use hfm_media::pipeline::{FrameSource, PipelineController, PullOutcome, SeekDelta};
 use hfm_ml::{ExecutionProvider, SessionConfig};
 use std::path::PathBuf;
@@ -265,9 +267,13 @@ impl PipelineManager {
         config
     }
 
-    /// Build a DemucsConfig for the audio model (HT-Demucs) based on the selected backend.
-    fn build_audio_config(&self, backend: crate::gui::Backend) -> DemucsConfig {
-        let audio_model_path = resolve_model_path("htdemucs_ft_vocals_fp16weights.onnx");
+    /// Build a SpectrogramSepConfig for the selected vocal isolation model and backend.
+    fn build_audio_config(
+        &self,
+        backend: crate::gui::Backend,
+        vocal_model: VocalModel,
+    ) -> SpectrogramSepConfig {
+        let audio_model_path = resolve_model_path(vocal_model.filename());
         let audio_model_path = audio_model_path.to_string_lossy().to_string();
         let provider = match backend {
             crate::gui::Backend::Cpu => ExecutionProvider::Cpu,
@@ -307,10 +313,10 @@ impl PipelineManager {
                 }
             }
         };
-        DemucsConfig {
+        SpectrogramSepConfig {
             model_path: audio_model_path,
             provider,
-            window_size: WINDOW_SAMPLES,
+            spec: vocal_model.spec(),
         }
     }
 
@@ -353,6 +359,7 @@ impl PipelineManager {
         input: MediaInput,
         video_backend: crate::gui::Backend,
         audio_backend: crate::gui::Backend,
+        vocal_model: VocalModel,
         filter_enabled: bool,
         audio_enabled: bool,
     ) -> Result<u64, String> {
@@ -417,11 +424,11 @@ impl PipelineManager {
         self.state
             .store(PlaybackState::Playing.into(), Ordering::Release);
 
-        // 4. Audio pipeline (Demucs ML or passthrough)
+        // 4. Audio pipeline (Spectrogram vocal isolation ML or passthrough)
         let (processed_audio_tx, processed_audio_rx) = bounded(128);
         self.audio_processor = Some(if audio_enabled {
-            let audio_config = self.build_audio_config(audio_backend);
-            spawn_demucs_worker(
+            let audio_config = self.build_audio_config(audio_backend, vocal_model);
+            spawn_spectrogram_sep_worker(
                 audio_config,
                 raw_audio_rx,
                 processed_audio_tx,

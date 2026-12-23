@@ -2,6 +2,7 @@
 
 use crate::ytdlp::{ResolvedMedia, SearchResult};
 use hfm_media::coordination::PlaybackState;
+use hfm_media::ml::VocalModel;
 use std::path::PathBuf;
 
 /// Available execution backends for ONNX models.
@@ -65,9 +66,10 @@ pub(crate) struct AppState {
     pub is_searching: bool,
     pub search_error: Option<String>,
 
-    // Backend selections
+    // Backend & model selections
     pub video_backend: Backend,
     pub audio_backend: Backend,
+    pub vocal_model: VocalModel,
 
     // Feature toggles
     pub video_filter_enabled: bool,
@@ -133,6 +135,7 @@ impl Default for AppState {
             search_error: None,
             video_backend: Backend::default(),
             audio_backend: Backend::default(),
+            vocal_model: VocalModel::default(),
             video_filter_enabled: false,
             audio_processing_enabled: false,
             playback_state: PlaybackState::Paused,

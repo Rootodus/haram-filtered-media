@@ -55,6 +55,42 @@ impl SpectrogramModelSpec {
     }
 }
 
+/// Supported vocal-isolation ONNX models.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum VocalModel {
+    #[default]
+    UvrMdxVocFt,
+    KimVocal2,
+    DttnetVocals,
+}
+
+impl VocalModel {
+    pub const ALL: [Self; 3] = [Self::UvrMdxVocFt, Self::KimVocal2, Self::DttnetVocals];
+
+    pub const fn filename(self) -> &'static str {
+        match self {
+            Self::UvrMdxVocFt => "UVR-MDX-NET-Voc_FT.onnx",
+            Self::KimVocal2 => "Kim_Vocal_2.onnx",
+            Self::DttnetVocals => "dttnet_vocals.onnx",
+        }
+    }
+
+    pub const fn display_name(self) -> &'static str {
+        match self {
+            Self::UvrMdxVocFt => "UVR-MDX-NET Voc FT (Fastest GPU)",
+            Self::KimVocal2 => "Kim Vocal 2",
+            Self::DttnetVocals => "DTTNet Vocals (Lightest CPU)",
+        }
+    }
+
+    pub const fn spec(self) -> SpectrogramModelSpec {
+        match self {
+            Self::UvrMdxVocFt | Self::KimVocal2 => SpectrogramModelSpec::mdx_net(),
+            Self::DttnetVocals => SpectrogramModelSpec::dttnet(),
+        }
+    }
+}
+
 /// Configuration for the spectrogram vocal separation worker.
 #[derive(Debug, Clone)]
 pub struct SpectrogramSepConfig {
