@@ -505,3 +505,7 @@ impl PipelineManager {
         self.pipeline.as_ref().is_some_and(|p| p.is_video_eos())
     }
 }
+
+#[cfg(test)]
+#[path = "tests/pipeline_manager_test.rs"]
+mod tests;
