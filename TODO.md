@@ -14,8 +14,9 @@
 - [ ] **Add female-to-male voice conversion:** Classify voice pitch/gender and convert female speech to a natural male tone while passing male speech through untouched.
 
 ## 3. Text Filter & Compliance
+- [x] **Model licensing & attribution:** Create `THIRD_PARTY_LICENSES.md` covering all bundled `hfm-player` ONNX models/runtimes and include it in `xtask` release bundles. (`hfm-text-filter` excluded from releases until its model is replaced.)
+- [ ] **Replace `bart-base-detox` model (`hfm-text-filter`):** Swap out `s-nlp/bart-base-detox` before distributing `hfm-text-filter`—both to avoid the `OpenRAIL++` use-restriction license in favor of a permissive (`MIT` / `Apache-2.0`) model and because profanity-only detoxification cannot catch broader semantic categories (e.g., immodest/explicit descriptions, romance/erotica, or non-profane harmful themes).
 - [ ] **Finish browser extension (`extensions/hfm-text-filter`):** Complete WXT extension integration with the `hfm-text-filter` Axum WebSocket server.
-- [ ] **Model licensing & attribution:** Create `THIRD_PARTY_LICENSES.md` covering all bundled ONNX models/runtimes and include it in `xtask` release bundles.
 
 ## 4. Backlog / Nice-to-Have
 - [ ] Enable `parking_lot` background deadlock detector in debug builds.
