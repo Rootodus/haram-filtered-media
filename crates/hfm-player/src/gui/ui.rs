@@ -223,7 +223,7 @@ fn setup_ui(ui: &mut egui::Ui, state: &mut AppState, bridge: &Bridge) {
                                     cols[0].colored_label(Color32::from_rgb(235, 95, 95), err);
                                 } else if !state.search_results.is_empty() {
                                     cols[0].add_space(8.0);
-                                    egui::ScrollArea::vertical().max_height(210.0).show(
+                                    egui::ScrollArea::vertical().max_height(320.0).show(
                                         &mut cols[0],
                                         |ui| {
                                             for item in &state.search_results {
