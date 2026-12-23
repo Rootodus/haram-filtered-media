@@ -19,6 +19,7 @@ tracing-subscriber = { workspace = true, features = [
     "registry",
     "sharded-slab",
 ] }
+realfft = { workspace = true }
 
 [dev-dependencies]
 criterion = { workspace = true }

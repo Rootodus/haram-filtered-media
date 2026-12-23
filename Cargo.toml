@@ -78,6 +78,7 @@ oxideav-meta = { version = "0.0.5", default-features = false, features = [
     "ac3",
 ] }
 oxideav-pixfmt = "0.1.14"
+realfft = "3.5.1"
 # --- Dev and Build Tooling ---
 criterion = "0.8.2"
 dhat = "0.3.3"
