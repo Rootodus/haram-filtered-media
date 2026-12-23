@@ -102,6 +102,17 @@ pub(super) fn bundle_binary(config: &CrateConfig) -> Result<()> {
         }
     }
 
+    // --- 6. Copy THIRD_PARTY_LICENSES.md to dist_dir/ ---
+    let licenses_src = workspace_root().join("THIRD_PARTY_LICENSES.md");
+    if !licenses_src.exists() {
+        bail!(
+            "THIRD_PARTY_LICENSES.md not found at {}",
+            licenses_src.display()
+        );
+    }
+    fs::copy(&licenses_src, dist_dir.join("THIRD_PARTY_LICENSES.md"))?;
+    println!("Copied THIRD_PARTY_LICENSES.md to {}", dist_dir.display());
+
     Ok(())
 }
 

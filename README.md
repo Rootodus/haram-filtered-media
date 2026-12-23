@@ -15,6 +15,8 @@ Licensed under either of:
 
 at your option.
 
+As for the bundled third-party runtimes, tools, and ONNX models: See [`THIRD_PARTY_LICENSES.md`](THIRD_PARTY_LICENSES.md). Note that the bundled `bart-base-detox` model is governed by the **OpenRAIL++** license and remains subject to its use-based restrictions.
+
 ### Contribution
 Unless you explicitly state otherwise, any contribution intentionally submitted
 for inclusion in this project by you, as defined in the Apache-2.0 license,
