@@ -220,18 +220,42 @@ fn setup_ui(ui: &mut egui::Ui, state: &mut AppState, bridge: &Bridge) {
                                 } else if !state.search_results.is_empty() {
                                     ui.add_space(6.0);
                                     egui::ScrollArea::vertical()
-                                        .max_height(88.0)
+                                        .max_height(145.0)
                                         .show(ui, |ui| {
                                             for item in &state.search_results {
                                                 let selected = state.stream_url == item.url;
-                                                let label = format!(
-                                                    "{} — {} ({})",
-                                                    item.title, item.channel, item.duration_label
-                                                );
-                                                if ui.selectable_label(selected, label).clicked() {
+                                                let row_bg = if selected {
+                                                    Color32::from_rgb(38, 68, 108)
+                                                } else {
+                                                    Color32::from_rgb(22, 24, 30)
+                                                };
+                                                let resp = egui::Frame::new()
+                                                    .fill(row_bg)
+                                                    .corner_radius(6.0)
+                                                    .inner_margin(Margin::symmetric(10, 6))
+                                                    .show(ui, |ui| {
+                                                        ui.set_width(ui.available_width());
+                                                        ui.label(
+                                                            egui::RichText::new(&item.title)
+                                                                .size(13.0)
+                                                                .strong(),
+                                                        );
+                                                        ui.label(
+                                                            egui::RichText::new(format!(
+                                                                "{}  •  {}",
+                                                                item.channel, item.duration_label
+                                                            ))
+                                                            .size(11.5)
+                                                            .weak(),
+                                                        );
+                                                    })
+                                                    .response
+                                                    .interact(egui::Sense::click());
+                                                if resp.clicked() {
                                                     state.stream_url = item.url.clone();
                                                     state.resolved_media = None;
                                                 }
+                                                ui.add_space(4.0);
                                             }
                                         });
                                 }
