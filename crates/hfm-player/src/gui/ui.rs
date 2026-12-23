@@ -82,43 +82,47 @@ fn setup_ui(ui: &mut egui::Ui, state: &mut AppState, bridge: &Bridge) {
     let card_stroke = egui::Stroke::new(1.0, Color32::from_rgb(52, 57, 70));
     let accent = Color32::from_rgb(45, 125, 210);
 
-    egui::ScrollArea::vertical().show(ui, |ui| {
-        ui.add_space(16.0);
-        ui.vertical_centered(|ui| {
-            egui::Frame::new()
-                .fill(card_bg)
-                .stroke(card_stroke)
-                .corner_radius(12.0)
-                .inner_margin(Margin::symmetric(24, 18))
-                .show(ui, |ui| {
-                    ui.set_width(470.0);
-                    ui.with_layout(egui::Layout::top_down(egui::Align::LEFT), |ui| {
-                        // --- Header ---
+    ui.add_space(28.0);
+    ui.vertical_centered(|ui| {
+        egui::Frame::new()
+            .fill(card_bg)
+            .stroke(card_stroke)
+            .corner_radius(12.0)
+            .inner_margin(Margin::symmetric(24, 20))
+            .show(ui, |ui| {
+                ui.set_width(840.0);
+                ui.with_layout(egui::Layout::top_down(egui::Align::LEFT), |ui| {
+                    // --- Header ---
+                    ui.horizontal(|ui| {
                         ui.heading(egui::RichText::new("hfm-player").size(22.0).strong());
+                        ui.add_space(8.0);
                         ui.label(
                             egui::RichText::new("On-device person blackout & music removal")
                                 .size(13.0)
                                 .weak(),
                         );
+                    });
 
-                        ui.add_space(10.0);
-                        ui.separator();
-                        ui.add_space(8.0);
+                    ui.add_space(10.0);
+                    ui.separator();
+                    ui.add_space(12.0);
 
-                        // --- Section 1: Mutually Exclusive Source Tabs ---
-                        ui.label(
+                    // --- Two-Column Body ---
+                    ui.columns(2, |cols| {
+                        // === LEFT COLUMN: Media Source ===
+                        cols[0].label(
                             egui::RichText::new("1. CHOOSE MEDIA SOURCE")
                                 .size(11.0)
                                 .strong()
                                 .weak(),
                         );
-                        ui.add_space(6.0);
+                        cols[0].add_space(8.0);
 
-                        ui.horizontal(|ui| {
+                        cols[0].horizontal(|ui| {
                             if ui
                                 .selectable_label(
                                     state.source_tab == super::SourceTab::LocalFile,
-                                    "  Local File  ",
+                                    " Local File ",
                                 )
                                 .clicked()
                             {
@@ -129,7 +133,7 @@ fn setup_ui(ui: &mut egui::Ui, state: &mut AppState, bridge: &Bridge) {
                             if ui
                                 .selectable_label(
                                     state.source_tab == super::SourceTab::StreamUrl,
-                                    "  Stream URL  ",
+                                    " Stream URL ",
                                 )
                                 .clicked()
                             {
@@ -139,7 +143,7 @@ fn setup_ui(ui: &mut egui::Ui, state: &mut AppState, bridge: &Bridge) {
                             if ui
                                 .selectable_label(
                                     state.source_tab == super::SourceTab::YouTubeSearch,
-                                    "  YouTube Search  ",
+                                    " YouTube Search ",
                                 )
                                 .clicked()
                             {
@@ -148,11 +152,11 @@ fn setup_ui(ui: &mut egui::Ui, state: &mut AppState, bridge: &Bridge) {
                             }
                         });
 
-                        ui.add_space(8.0);
+                        cols[0].add_space(10.0);
 
                         match state.source_tab {
                             super::SourceTab::LocalFile => {
-                                ui.horizontal(|ui| {
+                                cols[0].horizontal(|ui| {
                                     if ui.button("Browse File...").clicked() {
                                         bridge.open_video_file();
                                     }
@@ -171,21 +175,21 @@ fn setup_ui(ui: &mut egui::Ui, state: &mut AppState, bridge: &Bridge) {
                                 });
                             }
                             super::SourceTab::StreamUrl => {
-                                let response = ui.add(
+                                let response = cols[0].add(
                                     egui::TextEdit::singleline(&mut state.stream_url)
                                         .hint_text("https://youtube.com...")
-                                        .desired_width(ui.available_width()),
+                                        .desired_width(cols[0].available_width() - 12.0),
                                 );
                                 if response.changed() {
                                     state.resolved_media = None;
                                 }
                             }
                             super::SourceTab::YouTubeSearch => {
-                                ui.horizontal(|ui| {
+                                cols[0].horizontal(|ui| {
                                     let edit = ui.add(
                                         egui::TextEdit::singleline(&mut state.search_query)
                                             .hint_text("Search YouTube videos...")
-                                            .desired_width(385.0),
+                                            .desired_width(310.0),
                                     );
                                     let enter = edit.lost_focus()
                                         && ui.input(|i| i.key_pressed(egui::Key::Enter));
@@ -207,21 +211,21 @@ fn setup_ui(ui: &mut egui::Ui, state: &mut AppState, bridge: &Bridge) {
                                 });
 
                                 if state.is_searching {
-                                    ui.add_space(4.0);
-                                    ui.horizontal(|ui| {
+                                    cols[0].add_space(6.0);
+                                    cols[0].horizontal(|ui| {
                                         ui.spinner();
                                         ui.label(
                                             egui::RichText::new("Searching...").size(12.0).weak(),
                                         );
                                     });
                                 } else if let Some(err) = &state.search_error {
-                                    ui.add_space(4.0);
-                                    ui.colored_label(Color32::from_rgb(235, 95, 95), err);
+                                    cols[0].add_space(6.0);
+                                    cols[0].colored_label(Color32::from_rgb(235, 95, 95), err);
                                 } else if !state.search_results.is_empty() {
-                                    ui.add_space(6.0);
-                                    egui::ScrollArea::vertical()
-                                        .max_height(145.0)
-                                        .show(ui, |ui| {
+                                    cols[0].add_space(8.0);
+                                    egui::ScrollArea::vertical().max_height(210.0).show(
+                                        &mut cols[0],
+                                        |ui| {
                                             for item in &state.search_results {
                                                 let selected = state.stream_url == item.url;
                                                 let row_bg = if selected {
@@ -234,7 +238,7 @@ fn setup_ui(ui: &mut egui::Ui, state: &mut AppState, bridge: &Bridge) {
                                                     .corner_radius(6.0)
                                                     .inner_margin(Margin::symmetric(10, 6))
                                                     .show(ui, |ui| {
-                                                        ui.set_width(ui.available_width());
+                                                        ui.set_width(ui.available_width() - 8.0);
                                                         ui.label(
                                                             egui::RichText::new(&item.title)
                                                                 .size(13.0)
@@ -257,45 +261,44 @@ fn setup_ui(ui: &mut egui::Ui, state: &mut AppState, bridge: &Bridge) {
                                                 }
                                                 ui.add_space(4.0);
                                             }
-                                        });
+                                        },
+                                    );
                                 }
                             }
                         }
-                        ui.add_space(10.0);
-                        ui.separator();
-                        ui.add_space(8.0);
 
-                        // --- Section 2: Content Filters ---
-                        ui.label(
+                        // === RIGHT COLUMN: Filters & Playback ===
+                        cols[1].label(
                             egui::RichText::new("2. CONFIGURE FILTERS")
                                 .size(11.0)
                                 .strong()
                                 .weak(),
                         );
-                        ui.add_space(6.0);
+                        cols[1].add_space(8.0);
 
-                        ui.checkbox(&mut state.video_filter_enabled, "Person Blackout (Video)");
+                        cols[1]
+                            .checkbox(&mut state.video_filter_enabled, "Person Blackout (Video)");
                         if state.video_filter_enabled {
-                            ui.horizontal(|ui| {
+                            cols[1].horizontal(|ui| {
                                 ui.add_space(22.0);
                                 ui.label(egui::RichText::new("Runtime:").size(13.0).weak());
                                 render_backend_combo(ui, "video_backend", &mut state.video_backend);
                             });
                         }
 
-                        ui.add_space(4.0);
+                        cols[1].add_space(6.0);
 
-                        ui.checkbox(
+                        cols[1].checkbox(
                             &mut state.audio_processing_enabled,
                             "Vocal Isolation / Music Removal (Audio)",
                         );
                         if state.audio_processing_enabled {
-                            ui.horizontal(|ui| {
+                            cols[1].horizontal(|ui| {
                                 ui.add_space(22.0);
                                 ui.label(egui::RichText::new("Runtime:").size(13.0).weak());
                                 render_backend_combo(ui, "audio_backend", &mut state.audio_backend);
                             });
-                            ui.horizontal(|ui| {
+                            cols[1].horizontal(|ui| {
                                 ui.add_space(22.0);
                                 ui.label(egui::RichText::new("Model:    ").size(13.0).weak());
                                 egui::ComboBox::from_id_salt("vocal_model")
@@ -313,7 +316,7 @@ fn setup_ui(ui: &mut egui::Ui, state: &mut AppState, bridge: &Bridge) {
                             });
                         }
 
-                        ui.add_space(14.0);
+                        cols[1].add_space(18.0);
 
                         // --- Primary CTA ---
                         let btn_label = if state.is_resolving_url {
@@ -329,15 +332,18 @@ fn setup_ui(ui: &mut egui::Ui, state: &mut AppState, bridge: &Bridge) {
                         )
                         .fill(accent)
                         .corner_radius(8.0)
-                        .min_size(egui::vec2(ui.available_width(), 36.0));
+                        .min_size(egui::vec2(cols[1].available_width(), 36.0));
 
-                        if ui.add_enabled(!state.is_resolving_url, play_btn).clicked() {
+                        if cols[1]
+                            .add_enabled(!state.is_resolving_url, play_btn)
+                            .clicked()
+                        {
                             bridge.send(super::GuiCommand::ConfirmSetup);
                         }
 
                         // --- Status Line ---
                         if let Some(last) = state.log_lines.last() {
-                            ui.add_space(8.0);
+                            cols[1].add_space(10.0);
                             let is_err = last.to_lowercase().contains("fail")
                                 || last.to_lowercase().contains("error")
                                 || last.to_lowercase().contains("no video");
@@ -346,14 +352,13 @@ fn setup_ui(ui: &mut egui::Ui, state: &mut AppState, bridge: &Bridge) {
                             } else {
                                 Color32::from_rgb(145, 153, 170)
                             };
-                            ui.vertical_centered(|ui| {
+                            cols[1].vertical_centered(|ui| {
                                 ui.label(egui::RichText::new(last).size(12.0).color(color));
                             });
                         }
                     });
                 });
-        });
-        ui.add_space(16.0);
+            });
     });
 }
 
