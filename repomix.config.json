@@ -22,7 +22,8 @@
       "**/public/**",
       "**/package-lock.json",
       "**/.gitignore",
-      "**/tests/**"
+      "**/tests/**",
+      "**/examples/**"
     ]
   }
 }
