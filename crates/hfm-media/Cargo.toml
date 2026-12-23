@@ -35,5 +35,9 @@ static_assertions = { workspace = true }
 name = "ml_latency"
 harness = false
 
+[[bench]]
+name = "audio_models"
+harness = false
+
 [lints]
 workspace = true
