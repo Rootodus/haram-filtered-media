@@ -191,48 +191,7 @@ fn format_duration_secs(secs: Option<f64>) -> String {
     }
 }
 
-pub(crate) fn search_youtube(query: &str, limit: usize) -> Result<Vec<SearchResult>, String> {
-    let trimmed = query.trim();
-    if trimmed.is_empty() {
-        return Err("Search query cannot be empty".into());
-    }
-
-    let count = limit.clamp(1, 25);
-    let ytdlp_bin = resolve_bundled_bin("yt-dlp").unwrap_or_else(|| PathBuf::from("yt-dlp"));
-
-    let mut cmd = Command::new(&ytdlp_bin);
-    cmd.args([
-        "--no-config",
-        "--no-update",
-        "--no-warnings",
-        "--flat-playlist",
-        "--skip-download",
-        "-j",
-    ]);
-    cmd.arg(format!("ytsearch{count}:{trimmed}"));
-
-    #[cfg(windows)]
-    {
-        use std::os::windows::process::CommandExt;
-        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-        cmd.creation_flags(CREATE_NO_WINDOW);
-    }
-
-    let output = cmd
-        .output()
-        .map_err(|e| format!("Failed to launch yt-dlp ({}): {}", ytdlp_bin.display(), e))?;
-
-    if !output.status.success() {
-        let stderr = String::from_utf8_lossy(&output.stderr).trim().to_string();
-        let detail = if stderr.is_empty() {
-            format!("exit code {:?}", output.status.code())
-        } else {
-            stderr
-        };
-        return Err(format!("YouTube search failed: {detail}"));
-    }
-
-    let stdout = String::from_utf8_lossy(&output.stdout);
+fn parse_search_entries(stdout: &str) -> Result<Vec<SearchResult>, String> {
     let mut results = Vec::new();
 
     for line in stdout.lines().filter(|l| !l.trim().is_empty()) {
@@ -281,6 +240,51 @@ pub(crate) fn search_youtube(query: &str, limit: usize) -> Result<Vec<SearchResu
     }
 
     Ok(results)
+}
+
+pub(crate) fn search_youtube(query: &str, limit: usize) -> Result<Vec<SearchResult>, String> {
+    let trimmed = query.trim();
+    if trimmed.is_empty() {
+        return Err("Search query cannot be empty".into());
+    }
+
+    let count = limit.clamp(1, 25);
+    let ytdlp_bin = resolve_bundled_bin("yt-dlp").unwrap_or_else(|| PathBuf::from("yt-dlp"));
+
+    let mut cmd = Command::new(&ytdlp_bin);
+    cmd.args([
+        "--no-config",
+        "--no-update",
+        "--no-warnings",
+        "--flat-playlist",
+        "--skip-download",
+        "-j",
+    ]);
+    cmd.arg(format!("ytsearch{count}:{trimmed}"));
+
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        cmd.creation_flags(CREATE_NO_WINDOW);
+    }
+
+    let output = cmd
+        .output()
+        .map_err(|e| format!("Failed to launch yt-dlp ({}): {}", ytdlp_bin.display(), e))?;
+
+    if !output.status.success() {
+        let stderr = String::from_utf8_lossy(&output.stderr).trim().to_string();
+        let detail = if stderr.is_empty() {
+            format!("exit code {:?}", output.status.code())
+        } else {
+            stderr
+        };
+        return Err(format!("YouTube search failed: {detail}"));
+    }
+
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    parse_search_entries(&stdout)
 }
 
 pub(crate) fn resolve_url(url: &str) -> Result<ResolvedMedia, String> {

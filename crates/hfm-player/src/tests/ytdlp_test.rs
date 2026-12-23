@@ -100,3 +100,34 @@ fn test_resolve_url_rejects_invalid_schemes_fast() {
     assert!(resolve_url("file:///etc/passwd").is_err());
     assert!(resolve_url("ftp://example.invalid/stream.mp4").is_err());
 }
+
+#[test]
+fn test_parse_search_entries_fallbacks_and_malformed_lines() {
+    let ndjson = r#"
+not valid json at all
+{"id": "", "title": "Skip empty id"}
+{"webpage_url": "https://example.com", "title": "First", "channel": "ChanA", "duration": 90.0}
+{"url": "https://example.com", "title": "", "uploader": "UploaderB", "duration": null}
+{"id": "abc123XYZ", "title": "Third"}
+"#;
+
+    let results = parse_search_entries(ndjson).unwrap();
+    assert_eq!(results.len(), 3);
+
+    assert_eq!(results[0].title, "First");
+    assert_eq!(results[0].channel, "ChanA");
+    assert_eq!(results[0].duration_label, "1:30");
+    assert_eq!(results[0].url, "https://example.com");
+
+    assert_eq!(results[1].title, "Untitled Video");
+    assert_eq!(results[1].channel, "UploaderB");
+    assert_eq!(results[1].duration_label, "LIVE / --:--");
+    assert_eq!(results[1].url, "https://example.com");
+
+    assert_eq!(results[2].title, "Third");
+    assert_eq!(results[2].channel, "Unknown channel");
+    assert!(results[2].url.contains("abc123XYZ"));
+
+    // Empty / all-invalid output returns Err
+    assert!(parse_search_entries("\n   \n{bad json}\n").is_err());
+}
