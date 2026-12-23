@@ -90,14 +90,15 @@ impl StereoStftProcessor {
         let win_samples = spec.window_samples();
         let pad = n_fft / 2;
         let padded_len = win_samples + 2 * pad;
-        let n_frames = spec.dim_t + 1;
 
         let window: Vec<f32> = (0..n_fft)
             .map(|i| 0.5 * (1.0 - (2.0 * std::f32::consts::PI * i as f32 / n_fft as f32).cos()))
             .collect();
 
+        // Precompute Constant Overlap-Add (COLA) squared-window normalization envelope
+        // over the exact `dim_t` frames reconstructed in `inverse_stereo`.
         let mut cola_norm = vec![0.0f32; padded_len];
-        for frame_idx in 0..n_frames {
+        for frame_idx in 0..spec.dim_t {
             let start = frame_idx * hop;
             for i in 0..n_fft {
                 cola_norm[start + i] += window[i] * window[i];

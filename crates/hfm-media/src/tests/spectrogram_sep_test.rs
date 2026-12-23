@@ -16,7 +16,9 @@ fn assert_stft_roundtrip(spec: SpectrogramModelSpec) {
     proc.forward_stereo(&signal, &mut tensor).unwrap();
     proc.inverse_stereo(&tensor, &mut reconstructed).unwrap();
 
-    let check_end = (win - spec.hop_length) * 2;
+    // Frame 255 ends at `255 * hop + n_fft`; after subtracting `pad = n_fft / 2`,
+    // full COLA overlap covers `[0 .. win - hop_length - pad]`.
+    let check_end = (win - spec.hop_length - spec.n_fft / 2) * 2;
     let max_err = signal[..check_end]
         .iter()
         .zip(&reconstructed[..check_end])
