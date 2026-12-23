@@ -30,6 +30,8 @@ loom = { workspace = true }
 pollster = { workspace = true }
 proptest = { workspace = true }
 static_assertions = { workspace = true }
+oxideav = { workspace = true }
+oxideav-meta = { workspace = true }
 
 [[bench]]
 name = "ml_latency"

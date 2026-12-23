@@ -2447,6 +2447,8 @@ dependencies = [
  "hfm-ml",
  "loom",
  "ndarray",
+ "oxideav",
+ "oxideav-meta",
  "parking_lot 0.13.0",
  "pollster",
  "proptest",
