@@ -220,7 +220,7 @@ fn setup_ui(ui: &mut egui::Ui, state: &mut AppState, bridge: &Bridge) {
                                 } else if !state.search_results.is_empty() {
                                     ui.add_space(6.0);
                                     egui::ScrollArea::vertical()
-                                        .max_height(120.0)
+                                        .max_height(88.0)
                                         .show(ui, |ui| {
                                             for item in &state.search_results {
                                                 let selected = state.stream_url == item.url;

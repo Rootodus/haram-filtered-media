@@ -341,7 +341,7 @@ impl ApplicationHandler for App {
                 .create_window(
                     winit::window::WindowAttributes::default()
                         .with_title("hfm-player")
-                        .with_inner_size(winit::dpi::LogicalSize::new(960, 540)),
+                        .with_inner_size(winit::dpi::LogicalSize::new(1024, 660)),
                 )
                 .unwrap(),
         );
