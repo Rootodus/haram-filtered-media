@@ -608,3 +608,7 @@ impl MediaSource for OxideSource {
         Ok(())
     }
 }
+
+#[cfg(test)]
+#[path = "tests/oxide_source_test.rs"]
+mod tests;
