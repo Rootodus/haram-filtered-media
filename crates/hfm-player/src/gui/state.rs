@@ -15,6 +15,14 @@ pub(crate) enum Backend {
     CoreML,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub(crate) enum SourceTab {
+    #[default]
+    LocalFile,
+    StreamUrl,
+    YouTubeSearch,
+}
+
 /// Volume value clamped to 0..100.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct Volume(u8);
@@ -60,7 +68,6 @@ pub(crate) struct AppState {
     pub is_resolving_url: bool,
 
     // In-app YouTube search modal state
-    pub search_open: bool,
     pub search_query: String,
     pub search_results: Vec<SearchResult>,
     pub is_searching: bool,
@@ -100,6 +107,9 @@ pub(crate) struct AppState {
 
     // Loading
     pub is_loading: bool,
+
+    // Source tab
+    pub source_tab: SourceTab,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -128,7 +138,6 @@ impl Default for AppState {
             stream_url: String::new(),
             resolved_media: None,
             is_resolving_url: false,
-            search_open: false,
             search_query: String::new(),
             search_results: Vec::new(),
             is_searching: false,
@@ -147,6 +156,7 @@ impl Default for AppState {
             mode: AppMode::default(),
             bottom_panel_height: 0.0,
             is_loading: false,
+            source_tab: SourceTab::default(),
         }
     }
 }

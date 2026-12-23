@@ -78,97 +78,177 @@ pub(crate) fn ui(ui: &mut egui::Ui, state: &mut AppState, bridge: &Bridge) {
 }
 
 fn setup_ui(ui: &mut egui::Ui, state: &mut AppState, bridge: &Bridge) {
-    let card_bg = Color32::from_rgb(24, 26, 32);
-    let card_stroke = egui::Stroke::new(1.0, Color32::from_rgb(48, 52, 64));
+    let card_bg = Color32::from_rgb(28, 31, 38);
+    let card_stroke = egui::Stroke::new(1.0, Color32::from_rgb(52, 57, 70));
     let accent = Color32::from_rgb(45, 125, 210);
 
     egui::ScrollArea::vertical().show(ui, |ui| {
-        ui.add_space(12.0);
+        ui.add_space(16.0);
         ui.vertical_centered(|ui| {
             egui::Frame::new()
                 .fill(card_bg)
                 .stroke(card_stroke)
                 .corner_radius(12.0)
-                .inner_margin(Margin::symmetric(24, 16))
+                .inner_margin(Margin::symmetric(24, 18))
                 .show(ui, |ui| {
-                    ui.set_width(450.0);
+                    ui.set_width(470.0);
                     ui.with_layout(egui::Layout::top_down(egui::Align::LEFT), |ui| {
                         // --- Header ---
                         ui.heading(egui::RichText::new("hfm-player").size(22.0).strong());
                         ui.label(
-                            egui::RichText::new(
-                                "Watch local videos or streams with on-device filtering",
-                            )
-                            .size(13.0)
-                            .weak(),
+                            egui::RichText::new("On-device person blackout & music removal")
+                                .size(13.0)
+                                .weak(),
                         );
 
-                        ui.add_space(8.0);
+                        ui.add_space(10.0);
                         ui.separator();
-                        ui.add_space(6.0);
+                        ui.add_space(8.0);
 
-                        // --- Section 1: Media Source ---
+                        // --- Section 1: Mutually Exclusive Source Tabs ---
                         ui.label(
-                            egui::RichText::new("MEDIA SOURCE")
+                            egui::RichText::new("1. CHOOSE MEDIA SOURCE")
                                 .size(11.0)
                                 .strong()
                                 .weak(),
                         );
-                        ui.add_space(4.0);
+                        ui.add_space(6.0);
 
                         ui.horizontal(|ui| {
-                            if ui.button("Choose File").clicked() {
-                                bridge.open_video_file();
-                            }
-                            let file_label = match &state.video_path {
-                                Some(p) => p
-                                    .file_name()
-                                    .unwrap_or_default()
-                                    .to_string_lossy()
-                                    .into_owned(),
-                                None if !state.stream_url.trim().is_empty() => {
-                                    "Using stream URL".into()
-                                }
-                                #[cfg(not(feature = "no-default-video"))]
-                                None => "Default sample video".into(),
-                                #[cfg(feature = "no-default-video")]
-                                None => "No file selected".into(),
-                            };
-                            ui.label(egui::RichText::new(file_label).size(13.0).weak());
-                        });
-
-                        ui.add_space(4.0);
-
-                        ui.horizontal(|ui| {
-                            let response = ui.add(
-                                egui::TextEdit::singleline(&mut state.stream_url)
-                                    .hint_text("Paste YouTube or stream URL...")
-                                    .desired_width(345.0),
-                            );
-                            if response.changed() {
+                            if ui
+                                .selectable_label(
+                                    state.source_tab == super::SourceTab::LocalFile,
+                                    "  Local File  ",
+                                )
+                                .clicked()
+                            {
+                                state.source_tab = super::SourceTab::LocalFile;
+                                state.stream_url.clear();
                                 state.resolved_media = None;
-                                if !state.stream_url.trim().is_empty() {
-                                    state.video_path = None;
-                                }
                             }
-                            if ui.button("Search").clicked() {
-                                state.search_open = true;
-                                state.search_error = None;
+                            if ui
+                                .selectable_label(
+                                    state.source_tab == super::SourceTab::StreamUrl,
+                                    "  Stream URL  ",
+                                )
+                                .clicked()
+                            {
+                                state.source_tab = super::SourceTab::StreamUrl;
+                                state.video_path = None;
+                            }
+                            if ui
+                                .selectable_label(
+                                    state.source_tab == super::SourceTab::YouTubeSearch,
+                                    "  YouTube Search  ",
+                                )
+                                .clicked()
+                            {
+                                state.source_tab = super::SourceTab::YouTubeSearch;
+                                state.video_path = None;
                             }
                         });
 
                         ui.add_space(8.0);
+
+                        match state.source_tab {
+                            super::SourceTab::LocalFile => {
+                                ui.horizontal(|ui| {
+                                    if ui.button("Browse File...").clicked() {
+                                        bridge.open_video_file();
+                                    }
+                                    let file_label = match &state.video_path {
+                                        Some(p) => p
+                                            .file_name()
+                                            .unwrap_or_default()
+                                            .to_string_lossy()
+                                            .into_owned(),
+                                        #[cfg(not(feature = "no-default-video"))]
+                                        None => "Using built-in sample video".into(),
+                                        #[cfg(feature = "no-default-video")]
+                                        None => "No file selected".into(),
+                                    };
+                                    ui.label(egui::RichText::new(file_label).size(13.0).weak());
+                                });
+                            }
+                            super::SourceTab::StreamUrl => {
+                                let response = ui.add(
+                                    egui::TextEdit::singleline(&mut state.stream_url)
+                                        .hint_text("https://youtube.com...")
+                                        .desired_width(ui.available_width()),
+                                );
+                                if response.changed() {
+                                    state.resolved_media = None;
+                                }
+                            }
+                            super::SourceTab::YouTubeSearch => {
+                                ui.horizontal(|ui| {
+                                    let edit = ui.add(
+                                        egui::TextEdit::singleline(&mut state.search_query)
+                                            .hint_text("Search YouTube videos...")
+                                            .desired_width(385.0),
+                                    );
+                                    let enter = edit.lost_focus()
+                                        && ui.input(|i| i.key_pressed(egui::Key::Enter));
+                                    let clicked = ui
+                                        .add_enabled(
+                                            !state.is_searching,
+                                            egui::Button::new("Search"),
+                                        )
+                                        .clicked();
+                                    if (enter || clicked)
+                                        && !state.is_searching
+                                        && !state.search_query.trim().is_empty()
+                                    {
+                                        state.is_searching = true;
+                                        state.search_error = None;
+                                        bridge
+                                            .search_youtube(state.search_query.trim().to_string());
+                                    }
+                                });
+
+                                if state.is_searching {
+                                    ui.add_space(4.0);
+                                    ui.horizontal(|ui| {
+                                        ui.spinner();
+                                        ui.label(
+                                            egui::RichText::new("Searching...").size(12.0).weak(),
+                                        );
+                                    });
+                                } else if let Some(err) = &state.search_error {
+                                    ui.add_space(4.0);
+                                    ui.colored_label(Color32::from_rgb(235, 95, 95), err);
+                                } else if !state.search_results.is_empty() {
+                                    ui.add_space(6.0);
+                                    egui::ScrollArea::vertical()
+                                        .max_height(120.0)
+                                        .show(ui, |ui| {
+                                            for item in &state.search_results {
+                                                let selected = state.stream_url == item.url;
+                                                let label = format!(
+                                                    "{} — {} ({})",
+                                                    item.title, item.channel, item.duration_label
+                                                );
+                                                if ui.selectable_label(selected, label).clicked() {
+                                                    state.stream_url = item.url.clone();
+                                                    state.resolved_media = None;
+                                                }
+                                            }
+                                        });
+                                }
+                            }
+                        }
+                        ui.add_space(10.0);
                         ui.separator();
-                        ui.add_space(6.0);
+                        ui.add_space(8.0);
 
                         // --- Section 2: Content Filters ---
                         ui.label(
-                            egui::RichText::new("CONTENT FILTERS")
+                            egui::RichText::new("2. CONFIGURE FILTERS")
                                 .size(11.0)
                                 .strong()
                                 .weak(),
                         );
-                        ui.add_space(4.0);
+                        ui.add_space(6.0);
 
                         ui.checkbox(&mut state.video_filter_enabled, "Person Blackout (Video)");
                         if state.video_filter_enabled {
@@ -179,7 +259,7 @@ fn setup_ui(ui: &mut egui::Ui, state: &mut AppState, bridge: &Bridge) {
                             });
                         }
 
-                        ui.add_space(2.0);
+                        ui.add_space(4.0);
 
                         ui.checkbox(
                             &mut state.audio_processing_enabled,
@@ -195,7 +275,7 @@ fn setup_ui(ui: &mut egui::Ui, state: &mut AppState, bridge: &Bridge) {
                                 ui.add_space(22.0);
                                 ui.label(egui::RichText::new("Model:    ").size(13.0).weak());
                                 egui::ComboBox::from_id_salt("vocal_model")
-                                    .width(180.0)
+                                    .width(190.0)
                                     .selected_text(state.vocal_model.display_name())
                                     .show_ui(ui, |ui| {
                                         for model in hfm_media::ml::VocalModel::ALL {
@@ -209,7 +289,7 @@ fn setup_ui(ui: &mut egui::Ui, state: &mut AppState, bridge: &Bridge) {
                             });
                         }
 
-                        ui.add_space(12.0);
+                        ui.add_space(14.0);
 
                         // --- Primary CTA ---
                         let btn_label = if state.is_resolving_url {
@@ -225,7 +305,7 @@ fn setup_ui(ui: &mut egui::Ui, state: &mut AppState, bridge: &Bridge) {
                         )
                         .fill(accent)
                         .corner_radius(8.0)
-                        .min_size(egui::vec2(ui.available_width(), 34.0));
+                        .min_size(egui::vec2(ui.available_width(), 36.0));
 
                         if ui.add_enabled(!state.is_resolving_url, play_btn).clicked() {
                             bridge.send(super::GuiCommand::ConfirmSetup);
@@ -240,7 +320,7 @@ fn setup_ui(ui: &mut egui::Ui, state: &mut AppState, bridge: &Bridge) {
                             let color = if is_err {
                                 Color32::from_rgb(235, 95, 95)
                             } else {
-                                Color32::from_rgb(140, 148, 165)
+                                Color32::from_rgb(145, 153, 170)
                             };
                             ui.vertical_centered(|ui| {
                                 ui.label(egui::RichText::new(last).size(12.0).color(color));
@@ -249,97 +329,8 @@ fn setup_ui(ui: &mut egui::Ui, state: &mut AppState, bridge: &Bridge) {
                     });
                 });
         });
-        ui.add_space(12.0);
+        ui.add_space(16.0);
     });
-
-    if state.search_open {
-        let mut is_open = state.search_open;
-        let mut clicked_url: Option<String> = None;
-
-        egui::Window::new("Search YouTube")
-            .open(&mut is_open)
-            .collapsible(false)
-            .resizable(true)
-            .default_width(520.0)
-            .default_height(380.0)
-            .show(ui.ctx(), |ui| {
-                ui.horizontal(|ui| {
-                    let edit = ui.add(
-                        egui::TextEdit::singleline(&mut state.search_query)
-                            .hint_text("Search query...")
-                            .desired_width(380.0),
-                    );
-                    let submitted =
-                        edit.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
-                    let search_clicked = ui
-                        .add_enabled(!state.is_searching, egui::Button::new("Search"))
-                        .clicked();
-
-                    if (submitted || search_clicked)
-                        && !state.is_searching
-                        && !state.search_query.trim().is_empty()
-                    {
-                        state.is_searching = true;
-                        state.search_error = None;
-                        bridge.search_youtube(state.search_query.trim().to_string());
-                    }
-                });
-
-                if state.is_searching {
-                    ui.add_space(6.0);
-                    ui.horizontal(|ui| {
-                        ui.spinner();
-                        ui.label("Searching YouTube...");
-                    });
-                }
-
-                if let Some(err) = &state.search_error {
-                    ui.add_space(6.0);
-                    ui.colored_label(egui::Color32::from_rgb(230, 90, 90), err);
-                }
-
-                ui.add_space(8.0);
-                ui.separator();
-
-                egui::ScrollArea::vertical()
-                    .max_height(280.0)
-                    .show(ui, |ui| {
-                        for item in &state.search_results {
-                            ui.group(|ui| {
-                                ui.set_width(ui.available_width());
-                                if ui
-                                    .selectable_label(
-                                        false,
-                                        egui::RichText::new(&item.title).strong(),
-                                    )
-                                    .clicked()
-                                {
-                                    clicked_url = Some(item.url.clone());
-                                }
-                                ui.label(
-                                    egui::RichText::new(format!(
-                                        "{}  •  {}",
-                                        item.channel, item.duration_label
-                                    ))
-                                    .size(12.0)
-                                    .weak(),
-                                );
-                            });
-                            ui.add_space(4.0);
-                        }
-                    });
-            });
-
-        state.search_open = is_open;
-
-        if let Some(url) = clicked_url {
-            state.search_open = false;
-            state.video_path = None;
-            state.resolved_media = None;
-            state.stream_url = url;
-            bridge.send(super::GuiCommand::ConfirmSetup);
-        }
-    }
 }
 
 fn playback_ui(ui: &mut egui::Ui, state: &mut AppState, bridge: &Bridge) {
