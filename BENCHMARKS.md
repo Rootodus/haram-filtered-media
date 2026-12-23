@@ -16,17 +16,22 @@ Baseline latency and Real-Time Factor (RTF) measurements for `hfm-media` (`cargo
 
 ## Running the Benchmark
 
-On Linux, point `LD_LIBRARY_PATH` to the packaged OpenVINO libraries (and ensure `libonnxruntime_providers_*.so` are visible to the bench binary):
+On Linux, ONNX Runtime loads `libonnxruntime_providers_*.so` from the same directory as the executable (`target/release/build/hfm-media/<hash>/out/` for Criterion benches, or `target/release/examples/` for examples) and loads OpenVINO from `LD_LIBRARY_PATH`:
 
 ```bash
-LD_LIBRARY_PATH="$(pwd)/dist/hfm-player/lib" cargo bench -p hfm-media --bench ml_latency
+# Symlink ORT provider libraries next to the bench/example binaries
+mkdir -p target/release/examples
+ln -sf "\((pwd)/target/release/libonnxruntime_providers_"*.so target/release/examples/ for dir in target/release/build/hfm-media/*/out; do ln -sf "\)(pwd)/target/release/libonnxruntime_providers_"*.so "\$dir/"
+done
+
+LD_LIBRARY_PATH="\$(pwd)/dist/hfm-player/lib" cargo bench -p hfm-media --bench ml_latency
 ```
 
 Override execution providers (`cpu`, `directml`, `openvino`, `coreml`):
 
 ```bash
-LD_LIBRARY_PATH="$(pwd)/dist/hfm-player/lib" \
+LD_LIBRARY_PATH="\$(pwd)/dist/hfm-player/lib" \
   HFM_BENCH_VIDEO_EP=openvino \
-  HFM_BENCH_AUDIO_EP=cpu \
+  HFM_BENCH_AUDIO_EP=openvino \
   cargo bench -p hfm-media --bench ml_latency
 ```
