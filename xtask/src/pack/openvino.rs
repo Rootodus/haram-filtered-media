@@ -100,8 +100,9 @@ fn prepare_openvino_linux(config: &CrateConfig) -> Result<()> {
         for entry in fs::read_dir(runtime)? {
             let entry = entry?;
             let path = entry.path();
-            if path.is_file() && path.extension().and_then(|e| e.to_str()) == Some("so") {
-                let dest = lib_dir.join(path.file_name().unwrap());
+            let name = path.file_name().and_then(|n| n.to_str()).unwrap_or("");
+            if path.is_file() && (name.ends_with(".so") || name.contains(".so.")) {
+                let dest = lib_dir.join(name);
                 fs::copy(&path, &dest)?;
             }
         }

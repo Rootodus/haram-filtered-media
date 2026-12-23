@@ -3,7 +3,8 @@
 use anyhow::{Result, bail};
 use std::env;
 
-pub(super) const OPENVINO_VERSION: &str = "2025.4.1";
+const OPENVINO_BUILD_ID: &str = "22982.07f9c262b05";
+pub(super) const OPENVINO_VERSION: &str = "2026.4.1";
 pub(super) const YTDLP_VERSION: &str = "2026.12.12";
 pub(super) const QJS_VERSION: &str = "v0.18.0";
 
@@ -14,16 +15,16 @@ pub(super) fn openvino_url() -> Result<String> {
     let os = env::consts::OS;
     match os {
         "windows" => Ok(format!(
-            "https://storage.openvinotoolkit.org/repositories/openvino/packages/{}/windows/openvino_toolkit_windows_{}.20426.82bbf0292c5_x86_64.zip",
-            OPENVINO_VERSION, OPENVINO_VERSION
+            "https://storage.openvinotoolkit.org/repositories/openvino/packages/{}/windows/openvino_toolkit_windows_{}.{}_x86_64.zip",
+            OPENVINO_VERSION, OPENVINO_VERSION, OPENVINO_BUILD_ID
         )),
         "linux" => Ok(format!(
-            "https://storage.openvinotoolkit.org/repositories/openvino/packages/{}/linux/openvino_toolkit_ubuntu22_{}.20426.82bbf0292c5_x86_64.tgz",
-            OPENVINO_VERSION, OPENVINO_VERSION
+            "https://storage.openvinotoolkit.org/repositories/openvino/packages/{}/linux/openvino_toolkit_ubuntu22_{}.{}_x86_64.tgz",
+            OPENVINO_VERSION, OPENVINO_VERSION, OPENVINO_BUILD_ID
         )),
         "macos" => Ok(format!(
-            "https://storage.openvinotoolkit.org/repositories/openvino/packages/{}/macos/openvino_toolkit_macos_12_6_{}.20426.82bbf0292c5_x86_64.tgz",
-            OPENVINO_VERSION, OPENVINO_VERSION
+            "https://storage.openvinotoolkit.org/repositories/openvino/packages/{}/macos/openvino_toolkit_macos_12_6_{}.{}_x86_64.tgz",
+            OPENVINO_VERSION, OPENVINO_VERSION, OPENVINO_BUILD_ID
         )),
         _ => bail!("OpenVINO not available for {}", os),
     }
