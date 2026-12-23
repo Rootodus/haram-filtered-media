@@ -65,14 +65,16 @@ impl SessionConfig {
     }
 
     /// Default configuration for the audio model (DTTNet / UVR MDX-Net).
-    /// Uses all logical cores on CPU with `Level3` fusion; GPU providers use `Level1`.
+    /// Uses half of logical cores (physical core count on SMT CPUs) with `Level3` fusion
+    /// to stay real-time while keeping device thermals and fan noise low.
     pub fn audio_default() -> Self {
         let cores = std::thread::available_parallelism()
             .map(|n| n.get())
             .unwrap_or(4);
+        let intra = (cores / 2).clamp(2, 6);
         Self {
             provider: ExecutionProvider::Cpu,
-            intra_threads: cores,
+            intra_threads: intra,
             inter_threads: 1,
             optimization_level: GraphOptimizationLevel::Level3,
             disable_cpu_fallback: false,
