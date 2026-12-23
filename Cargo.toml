@@ -81,7 +81,6 @@ oxideav-pixfmt = "0.1.14"
 # --- Dev and Build Tooling ---
 criterion = "0.8.2"
 dhat = "0.3.3"
-flamegraph = "0.6.15"
 hdrhistogram = "7.6.0"
 loom = "0.7.3"
 naga = { version = "30.0.2", default-features = false }
@@ -113,13 +112,6 @@ debug = false
 opt-level = 0
 
 # =========================================================================
-# BENCHMARKING
-# =========================================================================
-[profile.bench]
-lto = "fat"
-codegen-units = 1
-
-# =========================================================================
 # TESTING (Integration & Stress Tests)
 # =========================================================================
 [profile.test]
@@ -131,7 +123,6 @@ debug = "line-tables-only"
 # =========================================================================
 [profile.profiling]
 inherits = "release"
-lto = "thin"
 debug = true
 
 # =========================================================================
