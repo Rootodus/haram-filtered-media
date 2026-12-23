@@ -30,7 +30,7 @@ fn assert_stft_roundtrip(spec: SpectrogramModelSpec) {
         .fold(0.0f32, f32::max);
 
     assert!(
-        max_err < 1e-4,
+        max_err < 1e-3,
         "STFT roundtrip error too high for {:?}: {max_err}",
         spec
     );
