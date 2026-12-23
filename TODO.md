@@ -9,7 +9,7 @@
 
 ## 2. Measurement & ML Upgrades (`hfm-media`, `hfm-ml`)
 - [ ] **Profile ML & A/V latency:** Benchmark 0-ML, video-only, audio-only, and full-ML pipelines (`flamegraph` / `criterion`) to establish a baseline.
-- [ ] **Upgrade audio music-removal model:** Replace 4-stem `htdemucs` with a faster 2-stem vocal-isolation ONNX model.
+- [ ] **Upgrade audio music-removal model:** Replace 4-stem `htdemucs.onnx` with a faster 2-stem vocal-isolation ONNX model (candidates to benchmark on `ort` + OpenVINO: **SCNet Small**, **DTTNet**, and **MDX-Net** 2-stem `.onnx` models such as `UVR-MDX-NET-Voc_FT` / `Inst_HQ_3`; avoid `Causal Demucs dns64` since it is a 16 kHz speech denoiser, and ensure permissive `MIT`/`Apache-2.0` licensing + OpenVINO op compatibility).
 - [ ] **Improve person blackout accuracy:** Reduce `pphumanseg` non-human false positives (confidence thresholding, temporal smoothing, or a lighter modern segmentation ONNX model).
 - [ ] **Add female-to-male voice conversion:** Classify voice pitch/gender and convert female speech to a natural male tone while passing male speech through untouched.
 
