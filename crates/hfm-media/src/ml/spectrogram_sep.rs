@@ -58,35 +58,38 @@ impl SpectrogramModelSpec {
 /// Supported vocal-isolation ONNX models.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum VocalModel {
+    /// Default model; fastest on CPU (`0.816x` RTF with `Level3` fusion, ~5M parameters).
     #[default]
-    UvrMdxVocFt,
-    KimVocal2,
     DttnetVocals,
+    /// Fastest measured on Intel Iris Xe iGPU via OpenVINO (`0.148x–0.150x` RTF, `2.19–2.50s` cold-start).
+    UvrMdxVocFt,
+    /// Alternative MDX-Net vocal model (`0.154x` RTF on Intel Iris Xe via OpenVINO).
+    KimVocal2,
 }
 
 impl VocalModel {
-    pub const ALL: [Self; 3] = [Self::UvrMdxVocFt, Self::KimVocal2, Self::DttnetVocals];
+    pub const ALL: [Self; 3] = [Self::DttnetVocals, Self::UvrMdxVocFt, Self::KimVocal2];
 
     pub const fn filename(self) -> &'static str {
         match self {
+            Self::DttnetVocals => "dttnet_vocals.onnx",
             Self::UvrMdxVocFt => "UVR-MDX-NET-Voc_FT.onnx",
             Self::KimVocal2 => "Kim_Vocal_2.onnx",
-            Self::DttnetVocals => "dttnet_vocals.onnx",
         }
     }
 
     pub const fn display_name(self) -> &'static str {
         match self {
-            Self::UvrMdxVocFt => "UVR-MDX-NET Voc FT (Fastest GPU)",
+            Self::DttnetVocals => "DTTNet Vocals (Default)",
+            Self::UvrMdxVocFt => "UVR-MDX-NET Voc FT",
             Self::KimVocal2 => "Kim Vocal 2",
-            Self::DttnetVocals => "DTTNet Vocals (Lightest CPU)",
         }
     }
 
     pub const fn spec(self) -> SpectrogramModelSpec {
         match self {
-            Self::UvrMdxVocFt | Self::KimVocal2 => SpectrogramModelSpec::mdx_net(),
             Self::DttnetVocals => SpectrogramModelSpec::dttnet(),
+            Self::UvrMdxVocFt | Self::KimVocal2 => SpectrogramModelSpec::mdx_net(),
         }
     }
 }
