@@ -20,6 +20,8 @@ mutants.out.old/
 *.zip
 *.tar.*
 repomix-output.*
+perf.data
+perf.data.old
 temp.txt
 _temp.txt
 .compiler-diagnostics.json
