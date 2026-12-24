@@ -1,15 +1,16 @@
 //! Automation tasks for workspace crates.
 //!
-//! Usage: cargo xtask [TASK] [CRATE]
+//! Usage: cargo xtask [TASK] [CRATE] [--profile PROFILE]
 //!
 //! Tasks:
 //!   clean         Remove dist/ and target/cache/
-//!   build         Build the player (final-release profile)
+//!   build         Build the player
 //!   pack          Run the pack logic (download deps, bundle)
 //!   dist          Build + pack (default)
 //!   check-urls    Validate download URLs
 //!
 //! CRATE defaults to "hfm-player" if not specified.
+//! PROFILE defaults to "final-release" if not specified.
 
 mod pack;
 
@@ -18,20 +19,51 @@ use std::env;
 use std::process::Command;
 
 fn main() {
-    let args: Vec<String> = env::args().collect();
-    let task = args.get(1).map(String::as_str).unwrap_or("dist");
-    let crate_name = args.get(2).map(String::as_str).unwrap_or("hfm-player");
+    let args: Vec<String> = env::args().skip(1).collect();
+    let mut positional: Vec<&str> = Vec::new();
+    let mut profile = "final-release";
+
+    let mut i = 0;
+    while i < args.len() {
+        match args[i].as_str() {
+            "--profile" => {
+                let Some(val) = args.get(i + 1) else {
+                    eprintln!("--profile requires a value (e.g., release, final-release)");
+                    std::process::exit(1);
+                };
+                profile = val.as_str();
+                i += 2;
+            }
+            arg if arg.starts_with("--profile=") => {
+                profile = &arg["--profile=".len()..];
+                i += 1;
+            }
+            arg if arg.starts_with('-') => {
+                eprintln!("Unknown flag: {arg}");
+                std::process::exit(1);
+            }
+            arg => {
+                positional.push(arg);
+                i += 1;
+            }
+        }
+    }
+
+    let task = positional.first().copied().unwrap_or("dist");
+    let crate_name = positional.get(1).copied().unwrap_or("hfm-player");
 
     match task {
         "clean" => clean(),
-        "build" => build(),
-        "pack" => pack(crate_name),
-        "dist" => dist(crate_name),
+        "build" => build(profile),
+        "pack" => pack(crate_name, profile),
+        "dist" => dist(crate_name, profile),
         "check-urls" => check_urls(),
         _ => {
             eprintln!("Unknown task: {}", task);
             eprintln!("Available: clean, build, pack, dist, check-urls");
-            eprintln!("Usage: cargo xtask [TASK] [CRATE]  (default CRATE = hfm-player)");
+            eprintln!(
+                "Usage: cargo xtask [TASK] [CRATE] [--profile PROFILE]  (default CRATE = hfm-player, PROFILE = final-release)"
+            );
             std::process::exit(1);
         }
     }
@@ -51,15 +83,9 @@ fn check_urls() {
     }
 }
 
-fn build() {
+fn build(profile: &str) {
     let mut cmd = Command::new("cargo");
-    cmd.args([
-        "build",
-        "--package",
-        "hfm-player",
-        "--profile",
-        "final-release",
-    ]);
+    cmd.args(["build", "--package", "hfm-player", "--profile", profile]);
     for feature in PLAYER_FEATURES {
         cmd.args(["--features", feature]);
     }
@@ -73,7 +99,7 @@ fn run_cargo_cmd(mut cmd: Command) {
     }
 }
 
-fn pack(crate_name: &str) {
+fn pack(crate_name: &str, profile: &str) {
     let config = match get_config(crate_name) {
         Ok(c) => c,
         Err(e) => {
@@ -81,13 +107,13 @@ fn pack(crate_name: &str) {
             std::process::exit(1);
         }
     };
-    if let Err(e) = pack::run(config) {
+    if let Err(e) = pack::run(config, profile) {
         eprintln!("Pack failed: {}", e);
         std::process::exit(1);
     }
 }
 
-fn dist(crate_name: &str) {
-    build();
-    pack(crate_name);
+fn dist(crate_name: &str, profile: &str) {
+    build(profile);
+    pack(crate_name, profile);
 }

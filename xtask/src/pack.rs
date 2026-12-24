@@ -16,9 +16,11 @@ pub(crate) use config::{CrateConfig, PLAYER_FEATURES, get_config};
 
 use anyhow::Result;
 
-/// Run the full packaging process for a given crate configuration.
-pub(crate) fn run(config: &CrateConfig) -> Result<()> {
-    println!("Starting packaging for {}", config.package);
+pub(crate) fn run(config: &CrateConfig, profile: &str) -> Result<()> {
+    println!(
+        "Starting packaging for {} (profile: {})",
+        config.package, profile
+    );
     println!("OS: {}", std::env::consts::OS);
 
     download::prepare_cache()?;
@@ -33,7 +35,7 @@ pub(crate) fn run(config: &CrateConfig) -> Result<()> {
         ytdlp::prepare_ytdlp(config)?;
     }
 
-    bundle::bundle_binary(config)?;
+    bundle::bundle_binary(config, profile)?;
     archive::archive_dist(config)?;
 
     println!(

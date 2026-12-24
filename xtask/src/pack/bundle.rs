@@ -9,14 +9,14 @@ use std::process::Command;
 use super::download::ensure_dir;
 use super::{CrateConfig, PLAYER_FEATURES};
 
-pub(super) fn bundle_binary(config: &CrateConfig) -> Result<()> {
+pub(super) fn bundle_binary(config: &CrateConfig, profile: &str) -> Result<()> {
     let os = env::consts::OS;
     let dist_dir = config.dist_dir();
     let lib_dir = config.lib_dir();
     ensure_dir(&lib_dir)?;
 
     // --- 1. Build the launcher ---
-    println!("Building launcher...");
+    println!("Building launcher (profile: {profile})...");
     let mut cmd = Command::new("cargo");
     cmd.args([
         "build",
@@ -25,7 +25,7 @@ pub(super) fn bundle_binary(config: &CrateConfig) -> Result<()> {
         "--bin",
         config.launcher_bin,
         "--profile",
-        "final-release",
+        profile,
     ]);
     for feature in PLAYER_FEATURES {
         cmd.args(["--features", feature]);
@@ -36,7 +36,7 @@ pub(super) fn bundle_binary(config: &CrateConfig) -> Result<()> {
     }
 
     // --- 2. Build the core binary ---
-    println!("Building core binary...");
+    println!("Building core binary (profile: {profile})...");
     let mut cmd = Command::new("cargo");
     cmd.args([
         "build",
@@ -45,7 +45,7 @@ pub(super) fn bundle_binary(config: &CrateConfig) -> Result<()> {
         "--bin",
         config.core_bin,
         "--profile",
-        "final-release",
+        profile,
     ]);
     for feature in PLAYER_FEATURES {
         cmd.args(["--features", feature]);
@@ -56,10 +56,9 @@ pub(super) fn bundle_binary(config: &CrateConfig) -> Result<()> {
     }
 
     // --- 3. Copy the core binary to lib/ with the renamed name ---
+    let target_dir = workspace_root().join("target").join(profile);
     let core_ext = if os == "windows" { ".exe" } else { "" };
-    let src_core = workspace_root()
-        .join("target/final-release")
-        .join(format!("{}{}", config.core_bin, core_ext));
+    let src_core = target_dir.join(format!("{}{}", config.core_bin, core_ext));
     let dest_core = lib_dir.join(format!("{}{}", config.core_renamed, core_ext));
     if !src_core.exists() {
         bail!("Core binary not found at {}", src_core.display());
@@ -69,9 +68,7 @@ pub(super) fn bundle_binary(config: &CrateConfig) -> Result<()> {
 
     // --- 4. Copy the launcher to dist_dir/ as the main executable ---
     let launcher_ext = if os == "windows" { ".exe" } else { "" };
-    let src_launcher = workspace_root()
-        .join("target/final-release")
-        .join(format!("{}{}", config.launcher_bin, launcher_ext));
+    let src_launcher = target_dir.join(format!("{}{}", config.launcher_bin, launcher_ext));
     let dest_launcher = dist_dir.join(format!("{}{}", config.package, launcher_ext));
     if !src_launcher.exists() {
         bail!("Launcher binary not found at {}", src_launcher.display());
