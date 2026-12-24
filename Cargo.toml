@@ -120,17 +120,11 @@ opt-level = 1
 debug = "line-tables-only"
 
 # =========================================================================
-# PROFILING VIA TOOLS
-# =========================================================================
-[profile.profiling]
-inherits = "release"
-debug = true
-
-# =========================================================================
-# LOCAL RELEASE TESTING
+# LOCAL RELEASE & PROFILING
 # =========================================================================
 [profile.release]
-debug = "line-tables-only"
+debug = true
+split-debuginfo = "unpacked"
 
 # =========================================================================
 # FINAL USER DISTRIBUTION
@@ -140,5 +134,6 @@ debug = "line-tables-only"
 inherits = "release"
 lto = "fat"
 debug = false
+split-debuginfo = "off"
 codegen-units = 1
 strip = true
