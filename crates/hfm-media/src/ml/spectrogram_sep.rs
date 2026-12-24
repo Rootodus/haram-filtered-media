@@ -10,7 +10,7 @@ use anyhow::{Result, anyhow};
 use crossbeam_channel::{Receiver, Sender};
 use hfm_ml::ort;
 use hfm_ml::ort::session::Session;
-use hfm_ml::ort::value::Value;
+use hfm_ml::ort::value::TensorRef;
 use realfft::num_complex::Complex32;
 use realfft::{ComplexToReal, RealFftPlanner, RealToComplex};
 use std::sync::Arc;
@@ -427,8 +427,8 @@ pub fn run_window_inference(
 ) -> Result<()> {
     stft.forward_stereo(interleaved_in, stft_buf)?;
 
-    let input_tensor = Value::from_array(([1, 4, spec.dim_f, spec.dim_t], stft_buf.to_vec()))
-        .map_err(|e| anyhow!("Failed to create input tensor: {e}"))?;
+    let input_tensor = TensorRef::from_array_view(([1, 4, spec.dim_f, spec.dim_t], &*stft_buf))
+        .map_err(|e| anyhow!("Failed to create input tensor view: {e}"))?;
 
     let outputs = session
         .run(ort::inputs![input_name => input_tensor])
