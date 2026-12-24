@@ -3,10 +3,10 @@
 pub mod detox;
 pub mod mock;
 
-use crate::types::{FilterError, FilterResult, ProcessedChunk, RawChunk};
+use crate::text::types::{FilterError, FilterResult, ProcessedChunk, RawChunk};
 
 /// A filter that processes raw text chunks.
-pub trait TextFilter: hfm_ml::TextFilter + Send + Sync {
+pub trait TextFilter: crate::TextFilter + Send + Sync {
     /// Process a raw chunk and produce a processed chunk.
     /// Takes &mut self because ONNX sessions mutate internal memory during inference.
     fn process(&mut self, raw: &RawChunk) -> FilterResult<ProcessedChunk> {

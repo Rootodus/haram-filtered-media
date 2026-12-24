@@ -1,9 +1,9 @@
 //! Raw ONNX session execution, isolated from tokenization and masking.
 
-use crate::kv_cache::PopulatedCache;
-use crate::types::FilterError;
-use crate::types::tensor::{AttentionMask, TokenIds};
-use hfm_ml::{SessionConfig, build_session};
+use crate::text::kv_cache::PopulatedCache;
+use crate::text::types::FilterError;
+use crate::text::types::tensor::{AttentionMask, TokenIds};
+use crate::{SessionConfig, build_session};
 use ort::session::{Session, SessionInputValue};
 use ort::value::Value;
 use std::borrow::Cow;

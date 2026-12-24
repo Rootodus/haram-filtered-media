@@ -1,6 +1,6 @@
 //! Mock text filters for testing and development.
 
-use crate::filter::TextFilter;
+use crate::text::filter::TextFilter;
 
 /// A filter that converts the raw text to uppercase.
 /// This is useful for testing the pipeline logic without ONNX.
@@ -13,7 +13,7 @@ impl UppercaseFilter {
     }
 }
 
-impl hfm_ml::TextFilter for UppercaseFilter {
+impl crate::TextFilter for UppercaseFilter {
     fn filter_text(&mut self, input: &str) -> anyhow::Result<String> {
         Ok(input.to_uppercase())
     }
@@ -32,7 +32,7 @@ impl NoopFilter {
     }
 }
 
-impl hfm_ml::TextFilter for NoopFilter {
+impl crate::TextFilter for NoopFilter {
     fn filter_text(&mut self, input: &str) -> anyhow::Result<String> {
         Ok(input.to_string())
     }
@@ -41,5 +41,5 @@ impl hfm_ml::TextFilter for NoopFilter {
 impl TextFilter for NoopFilter {}
 
 #[cfg(test)]
-#[path = "../tests/filter_mock_test.rs"]
+#[path = "../../tests/filter_mock_test.rs"]
 mod tests;

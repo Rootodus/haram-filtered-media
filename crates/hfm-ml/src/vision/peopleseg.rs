@@ -8,10 +8,9 @@
 // execution on Intel Iris Xe hardware via DirectML.
 // ============================================================================
 
-use crate::ml::{SessionConfig, build_session};
+use crate::{SessionConfig, VideoFilter, build_session};
 use anyhow::{Result, anyhow};
-use hfm_ml::VideoFilter;
-use hfm_ml::ort::{
+use ort::{
     self,
     session::Session,
     value::{Value, ValueType},
@@ -40,7 +39,7 @@ impl PeopleSegFilter {
     pub fn new(path: &str, config: Option<SessionConfig>) -> Result<Self> {
         let session = match config {
             Some(cfg) => build_session(path, cfg)?,
-            None => crate::ml::init_session(path)?,
+            None => crate::init_session(path)?,
         };
 
         let input_name = session.inputs()[0].name().to_string();

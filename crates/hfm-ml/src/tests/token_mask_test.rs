@@ -95,7 +95,7 @@ fn test_token_mask_new_with_real_tokenizer() {
         return;
     }
 
-    let tokenizer = crate::tokenizer::BartTokenizer::new(model_dir).unwrap();
+    let tokenizer = crate::text::tokenizer::BartTokenizer::new(model_dir).unwrap();
     let banned = vec!["shit".to_string(), "fuck".to_string()];
     let mask = TokenMask::new(&banned, &tokenizer);
 

@@ -1,5 +1,5 @@
 use super::*;
-use crate::types::RawChunk;
+use crate::text::types::RawChunk;
 
 #[test]
 fn test_uppercase() {

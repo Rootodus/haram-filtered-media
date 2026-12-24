@@ -8,7 +8,7 @@ use crossbeam_channel::{Receiver, Sender, bounded};
 use eframe::egui::{self, CentralPanel, Ui};
 use parking_lot::Mutex;
 
-use hfm_text_filter::filter::BartDetoxFilter;
+use hfm_text_filter::BartDetoxFilter;
 use hfm_text_filter::server::{AppState, run_server};
 
 /// Commands sent from the UI to the background server thread.

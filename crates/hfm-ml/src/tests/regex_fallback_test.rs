@@ -90,12 +90,12 @@ proptest! {
     ) {
         let fb = RegexFallback::new(std::slice::from_ref(&core));
         let upper = core.to_uppercase();
-        let innocent_superword = format!("{}{}{}", prefix, core, suffix);
+        let innocent_superword = format!("{prefix}{core}{suffix}");
 
-        let input = format!("Hello {} and {} world!", upper, innocent_superword);
+        let input = format!("Hello {core} | {upper} | {innocent_superword} world!");
         let output = fb.apply(&input);
 
-        let expected = format!("Hello [redacted] and {} world!", innocent_superword);
+        let expected = format!("Hello [redacted] | [redacted] | {innocent_superword} world!");
         prop_assert_eq!(output, expected);
     }
 }

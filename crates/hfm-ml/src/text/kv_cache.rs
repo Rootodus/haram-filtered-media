@@ -1,6 +1,6 @@
 //! Decoder KV cache management using the Typestate pattern.
 
-use crate::types::FilterError;
+use crate::text::types::FilterError;
 use ort::session::SessionOutputs;
 use ort::value::Value;
 

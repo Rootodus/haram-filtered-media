@@ -5,13 +5,18 @@ edition = "2024"
 license = "MIT OR Apache-2.0"
 publish = false
 
+[features]
+default = []
+only-gui-no-console = [] # enables GUI-only mode (no console on Windows)
+no-default-video = []    # Disables default video fallback for distribution
+dhat = ["dep:dhat"]
+
 [dependencies]
 # Core media & ML libraries
 hfm-media = { path = "../hfm-media" }
 hfm-ml = { path = "../hfm-ml" }
 # Workspace dependencies
 mimalloc = { workspace = true }
-anyhow = { workspace = true }
 bytemuck = { workspace = true, features = ["derive"] }
 crossbeam-channel = { workspace = true }
 parking_lot = { workspace = true }
@@ -48,12 +53,6 @@ naga = { workspace = true, features = ["wgsl-in"] }
 
 [dev-dependencies]
 proptest = { workspace = true }
-
-[features]
-default = []
-only-gui-no-console = [] # enables GUI-only mode (no console on Windows)
-no-default-video = []    # Disables default video fallback for distribution
-dhat = ["dep:dhat"]
 
 [lints]
 workspace = true

@@ -2446,7 +2446,6 @@ dependencies = [
  "hdrhistogram",
  "hfm-ml",
  "loom",
- "ndarray",
  "oxideav",
  "oxideav-meta",
  "parking_lot 0.13.0",
@@ -2454,8 +2453,6 @@ dependencies = [
  "proptest",
  "realfft",
  "static_assertions",
- "tracing",
- "tracing-subscriber",
 ]
 
 [[package]]
@@ -2463,14 +2460,19 @@ name = "hfm-ml"
 version = "0.1.0"
 dependencies = [
  "anyhow",
+ "ndarray",
  "ort",
+ "parking_lot 0.13.0",
+ "proptest",
+ "regex",
+ "thiserror 2.0.24",
+ "tokenizers",
 ]
 
 [[package]]
 name = "hfm-player"
 version = "0.1.0"
 dependencies = [
- "anyhow",
  "bytemuck",
  "cpal",
  "crossbeam-channel",
@@ -2500,7 +2502,6 @@ dependencies = [
 name = "hfm-text-filter"
 version = "0.1.0"
 dependencies = [
- "anyhow",
  "axum",
  "crossbeam-channel",
  "eframe",
@@ -2508,16 +2509,11 @@ dependencies = [
  "env_logger",
  "futures-util",
  "hfm-ml",
- "ndarray",
- "ort",
  "parking_lot 0.13.0",
  "proptest",
- "regex",
  "serde",
  "serde_json",
  "tempfile",
- "thiserror 2.0.24",
- "tokenizers",
  "tokio",
  "tokio-tungstenite 0.30.0",
  "tower-http 0.7.1",

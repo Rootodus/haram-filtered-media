@@ -10,15 +10,7 @@ hfm-ml = { path = "../hfm-ml" }
 anyhow = { workspace = true }
 crossbeam = { workspace = true }
 crossbeam-channel = { workspace = true }
-ndarray = { workspace = true }
 parking_lot = { workspace = true }
-tracing = { workspace = true }
-tracing-subscriber = { workspace = true, features = [
-    "fmt",
-    "ansi",
-    "registry",
-    "sharded-slab",
-] }
 realfft = { workspace = true }
 
 [dev-dependencies]

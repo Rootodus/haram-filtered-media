@@ -1,5 +1,5 @@
 use super::*;
-use crate::filter::UppercaseFilter;
+use hfm_ml::text::filter::UppercaseFilter;
 use tokio_tungstenite::connect_async;
 use tokio_tungstenite::tungstenite::Message as WsMessage;
 

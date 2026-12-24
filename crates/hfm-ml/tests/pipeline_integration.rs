@@ -6,8 +6,8 @@
 //! Because it requires the real 500MB ONNX models, it checks for their
 //! existence and skips gracefully if they are not present (e.g., in CI).
 
-use hfm_text_filter::filter::{BartDetoxFilter, TextFilter};
-use hfm_text_filter::types::RawChunk;
+use hfm_ml::text::filter::{BartDetoxFilter, TextFilter};
+use hfm_ml::text::types::RawChunk;
 use std::path::Path;
 
 #[test]

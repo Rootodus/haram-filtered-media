@@ -15,8 +15,8 @@ use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 use tower_http::cors::{Any, CorsLayer};
 
-use crate::filter::TextFilter;
-use crate::types::RawChunk;
+use hfm_ml::text::filter::TextFilter;
+use hfm_ml::text::types::RawChunk;
 
 /// Shared state across all WebSocket connections.
 #[derive(Clone)]

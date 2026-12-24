@@ -9,8 +9,6 @@ publish = false
 hfm-ml = { path = "../hfm-ml" }
 crossbeam-channel = { workspace = true }
 parking_lot = { workspace = true }
-thiserror = { workspace = true }
-anyhow = { workspace = true }
 egui = { workspace = true }
 env_logger = { workspace = true }
 eframe = { workspace = true }
@@ -20,10 +18,6 @@ futures-util = { workspace = true }
 serde = { workspace = true, features = ["derive"] }
 serde_json = { workspace = true }
 tower-http = { workspace = true, features = ["cors", "trace"] }
-ort = { workspace = true }
-tokenizers = { workspace = true }
-ndarray = { workspace = true }
-regex = { workspace = true }
 
 [dev-dependencies]
 tempfile = { workspace = true }

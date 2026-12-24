@@ -1,7 +1,7 @@
 //! Wrapper around the HuggingFace tokenizer to isolate it from ONNX logic.
 
-use crate::types::tensor::TokenIds;
-use crate::types::{FilterError, FilterResult};
+use crate::text::types::tensor::TokenIds;
+use crate::text::types::{FilterError, FilterResult};
 use std::path::Path;
 use tokenizers::{DecodeOptions, EncodeOptions, Tokenizer};
 

@@ -35,5 +35,5 @@ impl RegexFallback {
 }
 
 #[cfg(test)]
-#[path = "tests/regex_fallback_test.rs"]
+#[path = "../tests/regex_fallback_test.rs"]
 mod tests;

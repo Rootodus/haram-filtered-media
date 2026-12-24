@@ -22,7 +22,7 @@ fn test_session_config_defaults_and_thread_bounds() {
         SessionConfig::text_default(),
     ] {
         assert!(matches!(cfg.provider, ExecutionProvider::Cpu));
-        assert!((1..=4).contains(&cfg.intra_threads));
+        assert!((2..=6).contains(&cfg.intra_threads));
         assert_eq!(cfg.inter_threads, 1);
         assert!(!cfg.disable_cpu_fallback);
     }

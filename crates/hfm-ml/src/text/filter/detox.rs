@@ -1,13 +1,13 @@
 //! Orchestration of the BART model, tying together ONNX, tokenization, and masking.
 
-use crate::bart_onnx::BartOnnxModel;
-use crate::filter::TextFilter;
-use crate::kv_cache::PopulatedCache;
-use crate::regex_fallback::RegexFallback;
-use crate::token_mask::TokenMask;
-use crate::tokenizer::BartTokenizer;
-use crate::types::tensor::{AttentionMask, TokenIds};
-use crate::types::{FilterError, FilterResult, ProcessedChunk, RawChunk};
+use crate::text::bart_onnx::BartOnnxModel;
+use crate::text::filter::TextFilter;
+use crate::text::kv_cache::PopulatedCache;
+use crate::text::regex_fallback::RegexFallback;
+use crate::text::token_mask::TokenMask;
+use crate::text::tokenizer::BartTokenizer;
+use crate::text::types::tensor::{AttentionMask, TokenIds};
+use crate::text::types::{FilterError, FilterResult, ProcessedChunk, RawChunk};
 use std::path::Path;
 
 pub struct BartDetoxFilter {
@@ -100,7 +100,7 @@ impl BartDetoxFilter {
     }
 }
 
-impl hfm_ml::TextFilter for BartDetoxFilter {
+impl crate::TextFilter for BartDetoxFilter {
     fn filter_text(&mut self, input: &str) -> anyhow::Result<String> {
         self.generate(input).map_err(|e| anyhow::anyhow!("{e}"))
     }

@@ -1,6 +1,6 @@
 //! The Trie logic for preemptive logit masking.
 
-use crate::tokenizer::BartTokenizer;
+use crate::text::tokenizer::BartTokenizer;
 use std::collections::HashMap;
 
 /// A node in the Trie.
@@ -78,7 +78,7 @@ impl TokenMask {
 
     /// Find the token ID with the highest probability (argmax).
     /// Returns an error if the model is in a dead end (all logits are -inf).
-    pub fn select_next_token(logits: &[f32]) -> crate::types::FilterResult<i64> {
+    pub fn select_next_token(logits: &[f32]) -> crate::text::types::FilterResult<i64> {
         let mut max_idx = 0;
         let mut max_val = f32::NEG_INFINITY;
 
@@ -90,7 +90,7 @@ impl TokenMask {
         }
 
         if max_val == f32::NEG_INFINITY {
-            return Err(crate::types::FilterError::Mask(
+            return Err(crate::text::types::FilterError::Mask(
                 "Dead end: all tokens masked".into(),
             ));
         }
@@ -100,5 +100,5 @@ impl TokenMask {
 }
 
 #[cfg(test)]
-#[path = "tests/token_mask_test.rs"]
+#[path = "../tests/token_mask_test.rs"]
 mod tests;
