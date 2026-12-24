@@ -2,7 +2,10 @@ use criterion::{Criterion, criterion_group, criterion_main};
 use crossbeam_channel::{Receiver, Sender, bounded, unbounded};
 use hfm_media::coordination::{PlaybackState, SeekGeneration};
 use hfm_media::media_messages::{ProcessedAudioChunk, RawAudioChunk};
-use hfm_media::ml::{DemucsConfig, ExecutionProvider, PeopleSegFilter, spawn_demucs_worker};
+use hfm_media::ml::{
+    ExecutionProvider, PeopleSegFilter, SpectrogramSepConfig, VocalModel,
+    spawn_spectrogram_sep_worker,
+};
 use hfm_media::pipeline::{
     FrameSource, HEIGHT, PipelineController, PullOutcome, VIDEO_SLOT_SIZE, WIDTH,
 };
@@ -13,9 +16,8 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
 use std::time::{Duration, Instant};
 
-const WINDOW_SAMPLES: usize = 343_980; // ~7.8s @ 44.1 kHz
-const HOP_SAMPLES: usize = 257_985; // 75% of window (~5.85s @ 44.1 kHz)
 const SAMPLE_RATE: f64 = 44_100.0;
+const OVERLAP_RATIO: f64 = 0.25;
 
 fn resolve_model_path(filename: &str) -> PathBuf {
     let dev_fallback = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
@@ -154,9 +156,14 @@ fn bench_video_only(c: &mut Criterion) {
     group.finish();
 }
 
-/// Mode 3: Audio-Only (HT-Demucs 343,980 stereo sample window, 25% overlap)
+/// Mode 3: Audio-Only (Default VocalModel: UVR-MDX-NET-Voc_FT, 262,144 stereo sample window, 25% overlap)
 fn bench_audio_only(c: &mut Criterion) {
-    let model_path = resolve_model_path("htdemucs_ft_vocals_fp16weights.onnx");
+    let model = VocalModel::default();
+    let spec = model.spec();
+    let window_samples = spec.window_samples();
+    let hop_samples = ((window_samples as f64) * (1.0 - OVERLAP_RATIO)) as usize;
+
+    let model_path = resolve_model_path(model.filename());
     if !Path::new(&model_path).exists() {
         eprintln!(
             "[SKIP] Audio benchmark: model not found at {}",
@@ -165,11 +172,11 @@ fn bench_audio_only(c: &mut Criterion) {
         return;
     }
 
-    let provider = select_provider("HFM_BENCH_AUDIO_EP", false);
-    let demucs_cfg = DemucsConfig {
+    let provider = select_provider("HFM_BENCH_AUDIO_EP", true);
+    let audio_cfg = SpectrogramSepConfig {
         model_path: model_path.to_string_lossy().to_string(),
         provider: provider.clone(),
-        window_size: WINDOW_SAMPLES,
+        spec,
     };
 
     let (raw_tx, raw_rx): (Sender<RawAudioChunk>, Receiver<RawAudioChunk>) = bounded(8);
@@ -177,33 +184,34 @@ fn bench_audio_only(c: &mut Criterion) {
         bounded(8);
     let generation = Arc::new(SeekGeneration::new());
 
-    let worker = spawn_demucs_worker(demucs_cfg, raw_rx, proc_tx, generation.clone());
+    let worker = spawn_spectrogram_sep_worker(audio_cfg, raw_rx, proc_tx, generation);
 
-    // Measure cold-start (session compilation + first 7.8s window inference)
+    // Measure cold-start (session compilation + first 5.94s window inference)
     let first_chunk = RawAudioChunk {
-        samples: vec![0.01f32; WINDOW_SAMPLES * 2],
+        samples: vec![0.01f32; window_samples * 2],
         pts_ns: 0,
         generation: 0,
     };
     let t_cold = Instant::now();
     raw_tx.send(first_chunk).unwrap();
-    let _ = proc_rx.recv().expect("Demucs worker exited early");
+    let _ = proc_rx.recv().expect("Audio worker exited early");
     let cold_elapsed = t_cold.elapsed();
 
-    let hop_duration_secs = HOP_SAMPLES as f64 / SAMPLE_RATE;
+    let hop_duration_secs = hop_samples as f64 / SAMPLE_RATE;
     println!(
-        "\n[BENCH] HT-Demucs ({:?}) cold-start (init + 1st window): {:?}",
-        provider, cold_elapsed
+        "\n[BENCH] {} ({:?}) cold-start (init + 1st window): {:?}",
+        model.display_name(),
+        provider,
+        cold_elapsed
     );
 
-    // Steady-state hop samples (subsequent windows only need `HOP_SAMPLES` new audio)
-    let hop_samples = vec![0.01f32; HOP_SAMPLES * 2];
+    // Steady-state hop samples
+    let hop_samples_vec = vec![0.01f32; hop_samples * 2];
 
-    // Single timed steady-state sample to print exact Real-Time Factor (RTF)
     let t_steady = Instant::now();
     raw_tx
         .send(RawAudioChunk {
-            samples: hop_samples.clone(),
+            samples: hop_samples_vec.clone(),
             pts_ns: 0,
             generation: 0,
         })
@@ -212,18 +220,22 @@ fn bench_audio_only(c: &mut Criterion) {
     let steady_elapsed = t_steady.elapsed();
     let rtf = steady_elapsed.as_secs_f64() / hop_duration_secs;
     println!(
-        "[BENCH] HT-Demucs ({:?}) steady-state hop: {:?} (audio={:.2}s, RTF={:.3}x)",
-        provider, steady_elapsed, hop_duration_secs, rtf
+        "[BENCH] {} ({:?}) steady-state hop: {:?} (audio={:.2}s, RTF={:.3}x)",
+        model.display_name(),
+        provider,
+        steady_elapsed,
+        hop_duration_secs,
+        rtf
     );
 
     let mut group = c.benchmark_group("mode_3_audio_only");
     group.sample_size(10);
-    group.measurement_time(Duration::from_secs(20));
-    group.bench_function(format!("htdemucs_hop_{:?}", provider), |b| {
+    group.measurement_time(Duration::from_secs(15));
+    group.bench_function(format!("uvr_mdx_voc_ft_hop_{:?}", provider), |b| {
         b.iter(|| {
             raw_tx
                 .send(RawAudioChunk {
-                    samples: hop_samples.clone(),
+                    samples: hop_samples_vec.clone(),
                     pts_ns: 0,
                     generation: 0,
                 })
@@ -238,27 +250,32 @@ fn bench_audio_only(c: &mut Criterion) {
     let _ = worker.join();
 }
 
-/// Mode 4: Full-ML contention (PPHumanSeg + HT-Demucs running simultaneously)
+/// Mode 4: Full-ML contention (PPHumanSeg + UVR-MDX-NET-Voc_FT running simultaneously)
 fn bench_full_ml_contention(c: &mut Criterion) {
+    let model = VocalModel::default();
+    let spec = model.spec();
+    let window_samples = spec.window_samples();
+    let hop_samples = ((window_samples as f64) * (1.0 - OVERLAP_RATIO)) as usize;
+
     let video_path = resolve_model_path("human_segmentation_pphumanseg_2023mar.onnx");
-    let audio_path = resolve_model_path("htdemucs_ft_vocals_fp16weights.onnx");
+    let audio_path = resolve_model_path(model.filename());
     if !Path::new(&video_path).exists() || !Path::new(&audio_path).exists() {
         eprintln!("[SKIP] Full-ML benchmark: requires both video and audio .onnx models");
         return;
     }
 
     let video_ep = select_provider("HFM_BENCH_VIDEO_EP", true);
-    let audio_ep = select_provider("HFM_BENCH_AUDIO_EP", false);
+    let audio_ep = select_provider("HFM_BENCH_AUDIO_EP", true);
 
     let mut v_cfg = SessionConfig::video_default();
     v_cfg.provider = video_ep.clone();
     let filter = PeopleSegFilter::new(&video_path.to_string_lossy(), Some(v_cfg))
         .expect("Failed to load PeopleSegFilter");
 
-    let a_cfg = DemucsConfig {
+    let a_cfg = SpectrogramSepConfig {
         model_path: audio_path.to_string_lossy().to_string(),
         provider: audio_ep.clone(),
-        window_size: WINDOW_SAMPLES,
+        spec,
     };
 
     let (raw_tx, raw_rx) = bounded::<RawAudioChunk>(4);
@@ -266,26 +283,26 @@ fn bench_full_ml_contention(c: &mut Criterion) {
     let generation = Arc::new(SeekGeneration::new());
     let stop_bg = Arc::new(AtomicBool::new(false));
 
-    let demucs_handle = spawn_demucs_worker(a_cfg, raw_rx, proc_tx, generation);
+    let audio_handle = spawn_spectrogram_sep_worker(a_cfg, raw_rx, proc_tx, generation);
 
-    // Prime Demucs with initial window
+    // Prime audio worker with initial window
     raw_tx
         .send(RawAudioChunk {
-            samples: vec![0.01f32; WINDOW_SAMPLES * 2],
+            samples: vec![0.01f32; window_samples * 2],
             pts_ns: 0,
             generation: 0,
         })
         .unwrap();
     let _ = proc_rx.recv().unwrap();
 
-    // Background feeder keeping Demucs continuously busy during video measurements
+    // Background feeder keeping audio worker continuously busy during video measurements
     let stop_feeder = stop_bg.clone();
     let feeder_handle = std::thread::spawn(move || {
-        let hop_samples = vec![0.01f32; HOP_SAMPLES * 2];
+        let hop_vec = vec![0.01f32; hop_samples * 2];
         while !stop_feeder.load(Ordering::Acquire) {
             if raw_tx
                 .send(RawAudioChunk {
-                    samples: hop_samples.clone(),
+                    samples: hop_vec.clone(),
                     pts_ns: 0,
                     generation: 0,
                 })
@@ -320,7 +337,7 @@ fn bench_full_ml_contention(c: &mut Criterion) {
 
     stop_bg.store(true, Ordering::Release);
     let _ = feeder_handle.join();
-    let _ = demucs_handle.join();
+    let _ = audio_handle.join();
 }
 
 criterion_group!(

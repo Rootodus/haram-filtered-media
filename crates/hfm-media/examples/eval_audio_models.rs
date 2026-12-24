@@ -5,8 +5,7 @@ use crossbeam_channel::bounded;
 use hfm_media::coordination::SeekGeneration;
 use hfm_media::media_messages::{ProcessedAudioChunk, RawAudioChunk};
 use hfm_media::ml::{
-    DemucsConfig, ExecutionProvider, SpectrogramModelSpec, SpectrogramSepConfig,
-    spawn_demucs_worker, spawn_spectrogram_sep_worker,
+    ExecutionProvider, SpectrogramModelSpec, SpectrogramSepConfig, spawn_spectrogram_sep_worker,
 };
 use oxideav::StreamDecoder;
 use oxideav::core::registry::container::ReadSeek;
@@ -283,43 +282,6 @@ fn snr_db(reference: &[f32], estimate: &[f32]) -> f64 {
     10.0 * (sig / err.max(1e-12)).log10()
 }
 
-fn run_demucs(model_path: &Path, input: &[f32]) -> (Vec<f32>, f64) {
-    let (raw_tx, raw_rx) = bounded::<RawAudioChunk>(32);
-    let (proc_tx, proc_rx) = bounded::<ProcessedAudioChunk>(32);
-    let generation = Arc::new(SeekGeneration::new());
-
-    let cfg = DemucsConfig {
-        model_path: model_path.to_string_lossy().to_string(),
-        provider: ExecutionProvider::Cpu,
-        window_size: 343_980,
-    };
-
-    let t0 = Instant::now();
-    let worker = spawn_demucs_worker(cfg, raw_rx, proc_tx, generation);
-
-    let mut padded = input.to_vec();
-    padded.resize(padded.len() + 343_980 * 2, 0.0);
-
-    for chunk in padded.chunks(44_100 * 2) {
-        raw_tx
-            .send(RawAudioChunk {
-                samples: chunk.to_vec(),
-                pts_ns: 0,
-                generation: 0,
-            })
-            .unwrap();
-    }
-    drop(raw_tx);
-
-    let mut out = Vec::with_capacity(input.len());
-    while let Ok(msg) = proc_rx.recv() {
-        out.extend_from_slice(&msg.samples);
-    }
-    let _ = worker.join();
-    out.truncate(input.len());
-    (out, t0.elapsed().as_secs_f64())
-}
-
 fn run_spectrogram_model(
     model_path: &Path,
     spec: SpectrogramModelSpec,
@@ -390,11 +352,11 @@ fn main() {
     let ep = select_provider("HFM_BENCH_AUDIO_EP", true);
     println!("Using ExecutionProvider::{ep:?} for spectrogram models.\n");
 
-    let mut htdemucs_ref: Option<Vec<f32>> = None;
+    let mut reference_out: Option<Vec<f32>> = None;
 
     println!(
         "{:<22} | {:>9} | {:>14} | {:>14} | {}",
-        "Model", "Wall (s)", "Min 1s RMS dB", "SNR vs Demucs", "Output WAV"
+        "Model", "Wall (s)", "Min 1s RMS dB", "SNR vs Voc_FT", "Output WAV"
     );
     println!("{}", "-".repeat(95));
     println!(
@@ -406,40 +368,24 @@ fn main() {
         raw_wav.display()
     );
 
-    let demucs_path = models_dir.join("htdemucs_ft_vocals_fp16weights.onnx");
-    if demucs_path.exists() {
-        let (out, secs) = run_demucs(&demucs_path, &raw);
-        let wav_path = target_dir.join("eval_1_htdemucs.wav");
-        write_wav_f32(&wav_path, &out, TARGET_RATE, CHANNELS as u16);
-        println!(
-            "{:<22} | {:>8.2}s | {:>11.2} dB | {:>14} | {}",
-            "htdemucs_ft_vocals",
-            secs,
-            min_1s_rms_db(&out),
-            "reference",
-            wav_path.display()
-        );
-        htdemucs_ref = Some(out);
-    }
-
     let candidates = [
         (
-            "dttnet_vocals",
-            "dttnet_vocals.onnx",
-            "eval_2_dttnet.wav",
-            SpectrogramModelSpec::dttnet(),
+            "uvr_mdx_voc_ft",
+            "UVR-MDX-NET-Voc_FT.onnx",
+            "eval_1_uvr_voc_ft.wav",
+            SpectrogramModelSpec::mdx_net(),
         ),
         (
             "kim_vocal_2",
             "Kim_Vocal_2.onnx",
-            "eval_3_kim_vocal_2.wav",
+            "eval_2_kim_vocal_2.wav",
             SpectrogramModelSpec::mdx_net(),
         ),
         (
-            "uvr_mdx_voc_ft",
-            "UVR-MDX-NET-Voc_FT.onnx",
-            "eval_4_uvr_voc_ft.wav",
-            SpectrogramModelSpec::mdx_net(),
+            "dttnet_vocals",
+            "dttnet_vocals.onnx",
+            "eval_3_dttnet.wav",
+            SpectrogramModelSpec::dttnet(),
         ),
     ];
 
@@ -452,17 +398,21 @@ fn main() {
         let (out, secs) = run_spectrogram_model(&model_path, spec, ep.clone(), &raw);
         let wav_path = target_dir.join(wav_file);
         write_wav_f32(&wav_path, &out, TARGET_RATE, CHANNELS as u16);
+        let rms_db = min_1s_rms_db(&out);
 
-        let snr_str = match &htdemucs_ref {
+        let snr_str = match &reference_out {
             Some(ref_audio) => format!("{:.2} dB", snr_db(ref_audio, &out)),
-            None => "N/A".to_string(),
+            None => {
+                reference_out = Some(out);
+                "reference".to_string()
+            }
         };
 
         println!(
             "{:<22} | {:>8.2}s | {:>11.2} dB | {:>14} | {}",
             name,
             secs,
-            min_1s_rms_db(&out),
+            rms_db,
             snr_str,
             wav_path.display()
         );
