@@ -8,8 +8,11 @@ pub(super) const OPENVINO_VERSION: &str = "2026.4.1";
 pub(super) const YTDLP_VERSION: &str = "2026.12.12";
 pub(super) const QJS_VERSION: &str = "v0.18.0";
 
-pub(super) const PPHUMANSEG_MODEL_URL: &str = "https://huggingface.co/opencv/human_segmentation_pphumanseg/resolve/main/human_segmentation_pphumanseg_2023mar.onnx?download=true";
-pub(super) const HTDEMUCS_MODEL_URL: &str = "https://huggingface.co/StemSplitio/htdemucs-ft-vocals-onnx/resolve/main/htdemucs_ft_vocals_fp16weights.onnx?download=true";
+pub(super) const PPHUMANSEG_MODEL_URL: &str = "https://huggingface.co/opencv/human_segmentation_pphumanseg/resolve/main/human_segmentation_pphumanseg_2023mar.onnx";
+pub(super) const UVR_MDX_VOC_FT_MODEL_URL: &str =
+    "https://huggingface.co/aaatmy/uvr-mdx-net-onnx/resolve/main/UVR-MDX-NET-Voc_FT.onnx";
+pub(super) const KIM_VOCAL_2_MODEL_URL: &str =
+    "https://huggingface.co/aaatmy/uvr-mdx-net-onnx/resolve/main/Kim_Vocal_2.onnx";
 
 pub(super) fn openvino_url() -> Result<String> {
     let os = env::consts::OS;

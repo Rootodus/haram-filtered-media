@@ -6,17 +6,26 @@ This distribution bundles third-party machine learning models, inference runtime
 
 ## 1. Machine Learning Models (`models/`)
 
-### 1.1 PPHumanSeg (`pphumanseg_v2_lite.onnx`)
-- **Upstream Source:** [opencv/human_segmentation_pphumanseg](https://huggingface.co/opencv/human_segmentation_pphumanseg) (converted from PaddlePaddle / PaddleHub)
+### 1.1 PPHumanSeg (`human_segmentation_pphumanseg_2023mar.onnx`)
+- **Upstream Source:** [opencv/human_segmentation_pphumanseg](https://huggingface.co/opencv/human_segmentation_pphumanseg) (ported from PaddleHub to ONNX by OpenCV)
 - **Copyright:** Copyright (c) OpenCV Contributors / PaddlePaddle Authors
-- **License:** **Apache License 2.0**
-- **Citation:** Liu et al., *PPHumanSeg: Connectivity-Aware Portrait Segmentation with a Large-Scale Teleconferencing Video Dataset*, WACV 2021.
+- **License:** **Apache License 2.0** (explicitly applies to all files in the upstream model directory)
 
-### 1.2 Hybrid Transformer Demucs (`htdemucs.onnx`)
-- **Upstream Source:** [StemSplitio/htdemucs-ft-vocals-onnx](https://huggingface.co/StemSplitio/htdemucs-ft-vocals-onnx) (exported from [facebookresearch/demucs](https://github.com/facebookresearch/demucs))
-- **Copyright:** Copyright (c) Meta Platforms, Inc. and affiliates; StemSplit
-- **License:** **MIT License**
-- **Citation:** Rouard, S., Massa, F., & Défossez, A. (2023). *Hybrid Transformers for Music Source Separation*. ICASSP 2023 ([arXiv:2211.08553](https://arxiv.org/abs/2211.08553)).
+### 1.2 UVR-MDX-NET-Voc_FT (`UVR-MDX-NET-Voc_FT.onnx`)
+- **Upstream Source:** [aaatmy/uvr-mdx-net-onnx](https://huggingface.co/aaatmy/uvr-mdx-net-onnx) (unmodified ONNX mirror of the Ultimate Vocal Remover MDX-Net model trained by Anjok07 & aufr33)
+- **Copyright:** Copyright (c) Anjok07, aufr33, and KUIELab Authors
+- **License:** **MIT License** (claimed by the community mirror per UVR's public model release notes; attribution to Ultimate Vocal Remover and its developers is requested, while UVR's application-code MIT license does not automatically cover separate model weights)
+
+### 1.3 Kim_Vocal_2 (`Kim_Vocal_2.onnx`)
+- **Upstream Source:** [aaatmy/uvr-mdx-net-onnx](https://huggingface.co/aaatmy/uvr-mdx-net-onnx) (trained independently by KimberleyJensen using [KimberleyJensen/kmdx-net_music-source-separation](https://github.com/KimberleyJensen/kmdx-net_music-source-separation))
+- **Copyright:** Copyright (c) KimberleyJensen and KUIELab Authors
+- **License:** **Explicit Author Permission Grant** (KimberleyJensen explicitly granted unrestricted use, including commercial use, in [GitHub Issue #3](https://github.com/KimberleyJensen/kmdx-net_music-source-separation/issues/3) on October 2, 2026; built on MIT-licensed KUIELab MDX-Net architecture)
+
+
+### 1.4 DTTNet Vocals (`dttnet_vocals.onnx`)
+- **Upstream Source:** [junyuchen-cjy/DTTNet-Pytorch](https://github.com/junyuchen-cjy/DTTNet-Pytorch) (exported from `vocalsg32_ep4082.ckpt`)
+- **Copyright:** Copyright (c) Junyu Chen, Susmitha Vekkot, Pancham Shukla, and DTTNet Authors
+- **License:** **Apache License 2.0** (upstream repository license)
 
 ---
 
