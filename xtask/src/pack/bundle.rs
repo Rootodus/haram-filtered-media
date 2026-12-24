@@ -76,15 +76,43 @@ pub(super) fn bundle_binary(config: &CrateConfig, profile: &str) -> Result<()> {
     fs::copy(&src_launcher, &dest_launcher)?;
     println!("Copied launcher to {}", dest_launcher.display());
 
-    // --- 5. Set rpath on Linux/macOS for the core binary ---
+    // --- 5. Copy ONNX Runtime provider shared libraries next to core binary in lib/ ---
+    for entry in fs::read_dir(&target_dir)? {
+        let entry = entry?;
+        let path = entry.path();
+        let name = path.file_name().and_then(|n| n.to_str()).unwrap_or("");
+        let is_ort_provider = name.starts_with("libonnxruntime_providers_")
+            || name.starts_with("onnxruntime_providers_");
+        if path.is_file() && is_ort_provider {
+            let dest = lib_dir.join(name);
+            fs::copy(&path, &dest)?;
+            println!("Copied ORT provider library to {}", dest.display());
+        }
+    }
+
+    // --- 6. Set rpath on Linux/macOS for the core binary and provider .so libraries ---
     if os == "linux" {
-        match Command::new("patchelf")
-            .args(["--set-rpath", "$ORIGIN", dest_core.to_str().unwrap()])
-            .status()
-        {
-            Ok(status) if status.success() => {}
-            Ok(_) => eprintln!("Warning: patchelf exited with non-zero status"),
-            Err(e) => eprintln!("Warning: patchelf not found ({}), skipping rpath", e),
+        let mut targets = vec![dest_core.clone()];
+        for entry in fs::read_dir(&lib_dir)? {
+            let entry = entry?;
+            let path = entry.path();
+            let name = path.file_name().and_then(|n| n.to_str()).unwrap_or("");
+            if path.is_file() && name.starts_with("libonnxruntime_providers_") {
+                targets.push(path);
+            }
+        }
+        for target in &targets {
+            match Command::new("patchelf")
+                .args(["--set-rpath", "$ORIGIN", target.to_str().unwrap()])
+                .status()
+            {
+                Ok(status) if status.success() => {}
+                Ok(_) => eprintln!(
+                    "Warning: patchelf exited with non-zero status for {}",
+                    target.display()
+                ),
+                Err(e) => eprintln!("Warning: patchelf not found ({}), skipping rpath", e),
+            }
         }
     } else if os == "macos" {
         let status = Command::new("install_name_tool")
@@ -99,7 +127,7 @@ pub(super) fn bundle_binary(config: &CrateConfig, profile: &str) -> Result<()> {
         }
     }
 
-    // --- 6. Copy THIRD_PARTY_LICENSES.md to dist_dir/ ---
+    // --- 7. Copy THIRD_PARTY_LICENSES.md to dist_dir/ ---
     let licenses_src = workspace_root().join("THIRD_PARTY_LICENSES.md");
     if !licenses_src.exists() {
         bail!(
