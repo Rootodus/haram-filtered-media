@@ -40,7 +40,7 @@ crossbeam-channel = "0.5.17"
 parking_lot = "0.13.0"
 ringbuf = "0.6.1"
 thiserror = "2.0.24"
-tokenizers = { version = "1.0.0", default-features = false, features = [
+tokenizers = { version = "1.0.1", default-features = false, features = [
     "bpe",
     "convert",
     "regex",
