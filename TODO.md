@@ -18,7 +18,12 @@
 - [ ] **Replace `bart-base-detox` model (`hfm-text-filter`):** Swap out `s-nlp/bart-base-detox` before distributing `hfm-text-filter`—both to avoid the `OpenRAIL++` use-restriction license in favor of a permissive (`MIT` / `Apache-2.0`) model and because profanity-only detoxification cannot catch broader semantic categories (e.g., immodest/explicit descriptions, romance/erotica, or non-profane harmful themes).
 - [ ] **Finish browser extension (`extensions/hfm-text-filter`):** Complete WXT extension integration with the `hfm-text-filter` Axum WebSocket server.
 
-## 4. Backlog / Nice-to-Have
+## 4. Player UI & Diagnostics (`hfm-player`)
+- [ ] **Route runtime errors to GUI:** Capture pipeline/ML errors and forward them to `AppState` instead of dropping to `stdout`/`stderr` when `only-gui-no-console` is enabled.
+- [ ] **In-app performance telemetry:** Surface live metrics (video FPS, audio hop latency / RTF, active backend/model) in the player UI so users can compare CPU vs. iGPU runtimes and models directly.
+- [ ] **Polish playback window & log viewer:** Refine the playback window layout/controls and add an expandable log drawer so runtime warnings, errors, and telemetry remain accessible without a terminal.
+
+## 5. Backlog / Nice-to-Have
 - [ ] Enable `parking_lot` background deadlock detector in debug builds.
 - [ ] Consolidate playback timing/underrun state transitions in `pipeline_manager.rs`.
 - [ ] Extract reusable video surface widget crate if a second UI consumer is added.
