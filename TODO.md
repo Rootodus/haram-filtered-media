@@ -19,6 +19,7 @@
 - [ ] **Finish browser extension (`extensions/hfm-text-filter`):** Complete WXT extension integration with the `hfm-text-filter` Axum WebSocket server.
 
 ## 4. Player UI & Diagnostics (`hfm-player`)
+- [ ] **Fix trailing video speed-up after audio EOF (`SyncState` / `app.rs`):** Anchor video PTS pacing to a monotonic wall-clock fallback once the audio clock stops advancing (or when trailing audio samples finish early) so remaining video frames continue playing at `1.0×` native FPS instead of draining at `60 Hz` vsync.
 - [ ] **Route runtime errors to GUI:** Capture pipeline/ML errors and forward them to `AppState` instead of dropping to `stdout`/`stderr` when `only-gui-no-console` is enabled.
 - [ ] **In-app performance telemetry:** Surface live metrics (video FPS, audio hop latency / RTF, active backend/model) in the player UI so users can compare CPU vs. iGPU runtimes and models directly.
 - [ ] **Polish playback window & log viewer:** Refine the playback window layout/controls and add an expandable log drawer so runtime warnings, errors, and telemetry remain accessible without a terminal.
