@@ -4,6 +4,7 @@
 
 ## 1. Measurement & ML Upgrades (`hfm-media`, `hfm-ml`)
 - [x] **Consolidate ML models into `hfm-ml`:** Move `PeopleSegFilter` (`feature = "vision"`) and `BartDetoxFilter` (`feature = "text"`) into `hfm-ml` so all downstream crates share model implementations cleanly.
+- [ ] Maybe set graph opt level to disable cuz openvino recomends so? Or keep at 1?
 - [ ] Before continuing with others, analyze if `spectrogram_sep.rs` should be moved into `hfm-ml` so that no other crate has ml section and just merely imports from `hfm-ml`.
 - [ ] **Evaluate `PPHumanSeg` INT8 quantization & static image inference (`hfm-ml`):**
   - Benchmark `human_segmentation_pphumanseg_2023mar_int8.onnx` vs. FP32 across CPU (AVX2/VNNI) and GPU backends (OpenVINO / DirectML), checking input tensor dtype (`f32` vs `u8`/`i8`) and accuracy.
