@@ -45,6 +45,7 @@ Goal: Evolve `crates/hfm-text-filter` into `crates/hfm-server` and `extensions/h
   - **Dual launch modes (`main.rs`):**
     - Default: Compact `eframe`/`egui` control panel (Start/Stop, port & LAN IP display, auth token copy, loaded models + RAM "Unload" buttons, and an "Open Media Player" button).
     - Headless: `--daemon` CLI flag that skips `eframe` and runs the Axum server directly in the background.
+  - **Expandable log & error viewer:** Route runtime/ML/pipeline errors into an expandable log drawer inside the `eframe` control panel (and forward them as JSON error messages to connected `/ws/*` clients) so warnings and failures remain visible without a console window.
   - **Per-launch auth token & discovery file:** Generate a random secret token on startup and write `{ port, token }` to an OS app-data/config path for local discovery (and display in UI for mobile pairing); strictly require the token on all `/ws/*` and `/models/*` endpoints.
   - **Lazy / on-demand model allocation:** Store models behind `Option<...>` in `AppState` (`vision`, `audio`, `text`). Add `/models/status` and `/models/toggle` endpoints so users can load or drop individual ONNX sessions from the extension popup or `egui` window to reclaim RAM at any time.
 - [ ] **Implement `/ws/image` endpoint (`crates/hfm-server`):**
@@ -74,6 +75,7 @@ Goal: Move media demuxing, `yt-dlp`, and A/V sync into `hfm-media`, stream filte
   - Stream binary frames (`960×540` raw RGBA on loopback or fast JPEG/WebP-encoded frames on LAN to fit Wi-Fi bandwidth + `pts_ns`) and binary audio chunks (`44.1 kHz` stereo `f32` PCM + `pts_ns`) to the connected tab.
 - [ ] **Build extension player tab (`extensions/hfm-extension/entrypoints/player/`):**
   - `player.html`: Renders video frames to `<canvas>` (`putImageData` / WebGL2), plays PCM audio via a ring-buffered `AudioWorkletProcessor`, reports played audio frames back to drive `AudioClock`/scrubber sync, and provides HTML/CSS transport controls + `<input type="file">` drag-and-drop for local files.
+  - **In-tab telemetry & error drawer (`player.html`):** Include a collapsible stats & log drawer showing live video FPS, ML inference latency / audio hop RTF, active execution backend/model, and streamed server errors so CPU vs. GPU performance can be compared directly in the browser.
   - **Video interception in `content.ts`:**
     - Generic `<video>` detector (`MutationObserver` + `play` listener / floating "Filter Video" badge) that pauses native playback and opens `player.html?url=<window.location.href>`.
     - Thin YouTube SPA handler (`yt-navigate-finish` on `/watch` and `/shorts/`, ignoring hover previews inside `ytd-video-preview`).
