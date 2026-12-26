@@ -57,7 +57,7 @@ pub fn build_session(path: impl AsRef<Path>, config: SessionConfig) -> Result<Se
             }
         }
         ExecutionProvider::OpenVINO { device } => {
-            #[cfg(any(target_os = "linux", target_os = "windows"))]
+            #[cfg(target_os = "linux")]
             {
                 use ort::ep::OpenVINO;
                 builder
@@ -66,9 +66,10 @@ pub fn build_session(path: impl AsRef<Path>, config: SessionConfig) -> Result<Se
                         .build()])
                     .map_err(|e| anyhow!("Failed to set OpenVINO provider: {e}"))?
             }
-            #[cfg(not(any(target_os = "linux", target_os = "windows")))]
+            #[cfg(not(target_os = "linux"))]
             {
-                return Err(anyhow!("OpenVINO is only supported on Linux and Windows"));
+                let _ = device;
+                return Err(anyhow!("OpenVINO is only supported on Linux"));
             }
         }
         ExecutionProvider::CoreML => {
