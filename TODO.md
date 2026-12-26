@@ -1,37 +1,101 @@
 # Project TODO
 
-> **Note:** Ordered roughly by dependency and risk reduction, not a strict lock. Independent tracks can be tackled in any order.
+> **Architectural Direction:**
+> Retiring the standalone `wgpu`/`egui` desktop media player (`crates/hfm-player`, archived at tags `2026.12.26` and `archive/pre-unified-server`) and unifying all filtering (image, video/audio, and text) into **one localhost Rust server (`crates/hfm-server`)** paired with **one WXT browser extension (`extensions/hfm-extension`)**.
+>
+> **Why:**
+> - Users stay inside their normal browser workflow (YouTube, Reddit, X, etc.) for search, browsing, inline image/text filtering, and video playback in an extension-hosted tab (`player.html`) instead of juggling separate apps.
+> - Heavy ML inference (`PPHumanSeg`, `DTTNet`/`UVR-MDX-NET`, text models), `yt-dlp`, and `oxideav` remain native on `127.0.0.1` for full hardware acceleration (DirectML/OpenVINO/CoreML), shared model memory, and CORS/DRM bypass.
+> - One binary + one extension prevents duplicate model RAM allocations, multiple ports/auth tokens, DOM mutation races, and redundant `xtask` runtime bundles.
+>
+> **Execution Priority Order:**
+> 1. **Core ML & Server Foundation** (`hfm-ml` consolidation + `hfm-server` shell)
+> 2. **Image Filter** (`/ws/image` + extension DOM blur/unblur — highest immediate utility)
+> 3. **Web Video/Audio Player** (`hfm-media` headless session + `/ws/media` + `player.html` tab + `hfm-player` retirement)
+> 4. **Text Filter** (replace `bart-base-detox` + `/ws/text` — deferred last due to broader semantic filtering requirements)
+> 5. **Optimization, Telemetry & Packaging** (`xtask` update + memory/INT8 tuning)
 
-## 1. Measurement & ML Upgrades (`hfm-media`, `hfm-ml`)
-- [x] **Consolidate ML models into `hfm-ml`:** Move `PeopleSegFilter` (`feature = "vision"`) and `BartDetoxFilter` (`feature = "text"`) into `hfm-ml` so all downstream crates share model implementations cleanly.
-- [ ] Maybe set graph opt level to disable cuz openvino recomends so? Or keep at 1?
-- [ ] Before continuing with others, analyze if `spectrogram_sep.rs` should be moved into `hfm-ml` so that no other crate has ml section and just merely imports from `hfm-ml`.
-- [ ] **Evaluate `PPHumanSeg` INT8 quantization & static image inference (`hfm-ml`):**
-  - Benchmark `human_segmentation_pphumanseg_2023mar_int8.onnx` vs. FP32 across CPU (AVX2/VNNI) and GPU backends (OpenVINO / DirectML), checking input tensor dtype (`f32` vs `u8`/`i8`) and accuracy.
-  - Extend `PeopleSegFilter` (or add a static-image helper) to return person presence / mask coverage ratio (with configurable confidence/coverage thresholds) in addition to in-place RGBA frame blackout.
-- [ ] **Check `oxideav` hardware video decode support:** Verify whether `oxideav` exposes hardware-accelerated video decoding (VAAPI / D3D11VA / VideoToolbox) to offload 1080p H.264 CPU decode work.
-- [ ] **Profile heap & RSS memory usage (~2+ GB):** Use `heaptrack` or `DHAT` during playback (comparing 0-ML, `Cpu`, and `OpenVINO GPU`) to pinpoint what holds ~2+ GB RSS (OpenVINO compiled GPU contexts, `SlotPool`/`MediaBuffer` ring sizes, or `oxideav` frame buffers).
-- [ ] **Improve person blackout accuracy:** Reduce `pphumanseg` non-human false positives (confidence thresholding, temporal smoothing, or a lighter modern segmentation ONNX model).
-- [ ] **Add female-to-male voice conversion:** Classify voice pitch/gender and convert female speech to a natural male tone while passing male speech through untouched.
+---
 
-## 2. Text & Image Filter Servers + Extensions (`hfm-server`, `hfm-text-filter`, `hfm-image-filter`)
-- [ ] **Extract shared Axum + `eframe` server boilerplate:** Pull the localhost Axum WebSocket server (`/ws`, `/health`, CORS, `spawn_blocking` inference dispatch, graceful shutdown) and `eframe` Start/Stop/Port control panel out of `hfm-text-filter` into a reusable crate or module shared by both `hfm-text-filter` and `hfm-image-filter`.
-- [ ] **Build `hfm-image-filter` server + WXT browser extension:**
-  - Create `crates/hfm-image-filter` using `hfm_ml::vision::PeopleSegFilter` + the shared Axum/`eframe` server.
-  - Create `extensions/hfm-image-filter` (WXT) to replace the legacy Python/YOLOv8 prototype:
-    - Blur images by default via CSS until verified safe.
-    - Downscale/capture images in-browser (`OffscreenCanvas` to `192×192` or fetch with browser session cookies) and send over WebSocket instead of server-side URL fetching.
-    - Use `MutationObserver` + `IntersectionObserver` instead of scroll/resize/interval polling.
-- [ ] **Replace `bart-base-detox` model (`hfm-text-filter`):** Swap out `s-nlp/bart-base-detox` before distributing `hfm-text-filter`—both to avoid the `OpenRAIL++` use-restriction license in favor of a permissive (`MIT` / `Apache-2.0`) model and because profanity-only detoxification cannot catch broader semantic categories (e.g., immodest/explicit descriptions, romance/erotica, or non-profane harmful themes). After that, add licensing stuff to `THIRD_PARTY_LICENSES.md`.
-- [ ] **Finish text-filter browser extension (`extensions/hfm-text-filter`):** Complete WXT extension integration with the `hfm-text-filter` Axum WebSocket server (including per-launch auth token).
+## 0. Post-Release Cleanup (Immediate)
+- [ ] **Clean up temporary release workflow:** Once GitHub Actions finishes attaching the Windows/macOS bundles to draft release `2026.12.26`, delete the temporary `dttnet_vocals.onnx` asset from the draft, publish `2026.12.26` as Latest Release, and remove `.github/workflows/release.yml` from `main`.
 
-## 3. Player UI & Diagnostics (`hfm-player`)
-- [ ] **Fix trailing video speed-up after audio EOF (`SyncState` / `app.rs`):** Anchor video PTS pacing to a monotonic wall-clock fallback once the audio clock stops advancing (or when trailing audio samples finish early) so remaining video frames continue playing at `1.0×` native FPS instead of draining at `60 Hz` vsync.
-- [ ] **Route runtime errors to GUI:** Capture pipeline/ML errors and forward them to `AppState` instead of dropping to `stdout`/`stderr` when `only-gui-no-console` is enabled.
-- [ ] **In-app performance telemetry:** Surface live metrics (video FPS, audio hop latency / RTF, active backend/model) in the player UI so users can compare CPU vs. iGPU runtimes and models directly.
-- [ ] **Polish playback window & log viewer:** Refine the playback window layout/controls and add an expandable log drawer so runtime warnings, errors, and telemetry remain accessible without a terminal.
+---
 
-## 4. Backlog / Nice-to-Have
-- [ ] Enable `parking_lot` background deadlock detector in debug builds.
-- [ ] Consolidate playback timing/underrun state transitions in `pipeline_manager.rs`.
-- [ ] Extract reusable video surface widget crate if a second UI consumer is added.
+## 1. Core ML Consolidation (`crates/hfm-ml`)
+Goal: Make `hfm-ml` the sole crate owning ONNX Runtime sessions, execution providers, and model implementations across vision, audio, and text.
+
+- [x] **Consolidate `PeopleSegFilter` and `BartDetoxFilter` into `hfm-ml`.**
+- [ ] **Move `spectrogram_sep.rs` from `hfm-media` into `hfm-ml::audio`:**
+  - Move `crates/hfm-media/src/ml/spectrogram_sep.rs` -> `crates/hfm-ml/src/audio/spectrogram_sep.rs` (moving `realfft` dependency to `crates/hfm-ml/Cargo.toml`).
+  - Re-export `VocalModel`, `SpectrogramModelSpec`, `SpectrogramSepConfig`, `StereoStftProcessor`, and `spawn_spectrogram_sep_worker` from `hfm-media::ml` temporarily so `hfm-player` stays green until Phase 3 retires it.
+- [ ] **Extend `PeopleSegFilter` (`crates/hfm-ml/src/vision/peopleseg.rs`) for static webpage images:**
+  - Keep `filter_frame(&self, rgba: &mut [u8], width: u32, height: u32) -> Result<()>` for in-place video blackout.
+  - Add `person_coverage_ratio(&self, rgba: &[u8], width: u32, height: u32) -> Result<f32>` (and `contains_person(..., min_coverage: f32) -> Result<bool>`) returning the fraction of pixels exceeding `mask_threshold` so `/ws/image` can classify webpage images without loading a second model.
+- [ ] **Verify OpenVINO graph optimization level (`crates/hfm-ml/src/config.rs`):**
+  - Benchmark `GraphOptimizationLevel::Disable` vs. `GraphOptimizationLevel::Level1` for `ExecutionProvider::OpenVINO` (per OpenVINO recommendations) and update `default_optimization_level()` if latency or cold-start improves.
+
+---
+
+## 2. Unified Localhost Server (`crates/hfm-server`) & Image Filter (`extensions/hfm-extension`)
+Goal: Evolve `crates/hfm-text-filter` into `crates/hfm-server` and `extensions/hfm-text-filter` into `extensions/hfm-extension`, shipping **Image Filtering** first.
+
+- [ ] **Rename/evolve `crates/hfm-text-filter` -> `crates/hfm-server`:**
+  - Keep `127.0.0.1` binding (default port `8377`), CORS layer, and `/health` endpoint.
+  - **Dual launch modes (`main.rs`):**
+    - Default: Compact `eframe`/`egui` control panel (Start/Stop, port display, loaded models + RAM "Unload" buttons, and an "Open Media Player" button).
+    - Headless: `--daemon` CLI flag that skips `eframe` and runs the Axum server directly in the background.
+  - **Per-launch auth token & discovery file:** Generate a random secret token on startup and write `{ port, token }` to an OS app-data/config path readable by the browser extension; reject `/ws/*` connections missing the token so arbitrary websites cannot probe localhost.
+  - **Lazy / on-demand model allocation:** Store models behind `Option<...>` in `AppState` (`vision`, `audio`, `text`). Add `/models/status` and `/models/toggle` endpoints so users can load or drop individual ONNX sessions from the extension popup or `egui` window to reclaim RAM at any time.
+- [ ] **Implement `/ws/image` endpoint (`crates/hfm-server`):**
+  - Accept downscaled image payloads (`192×192` RGBA or PNG/WebP bytes + request ID) over WebSocket.
+  - Dispatch `PeopleSegFilter::contains_person` via `tokio::task::spawn_blocking` and return `{ id, safe: bool, coverage: f32 }`.
+- [ ] **Evolve `extensions/hfm-text-filter` -> `extensions/hfm-extension` & ship Image Filter UI:**
+  - **Popup (`entrypoints/popup/`):** Master enable toggle, per-site allowlist, server health indicator, feature toggles (**Images**, **Video**, **Text**) wired to `/models/toggle`, and **"Open Media Player"** button.
+  - **Image content script (`entrypoints/content.ts`):**
+    - Inject CSS immediately on allowlisted sites to blur `<img>` / `background-image` elements by default until verified safe (preventing flash of unfiltered content).
+    - Use `MutationObserver` + `IntersectionObserver` to process visible/newly added images, downscaling via `OffscreenCanvas` (`192×192`) in-browser (which automatically includes browser session cookies and avoids server-side URL fetching) and unblurring when `/ws/image` returns `safe: true`.
+
+---
+
+## 3. Web Video & Audio Player (`hfm-media` + `/ws/media` + `player.html`)
+Goal: Move media demuxing, `yt-dlp`, and A/V sync into `hfm-media`, stream filtered frames/audio to an extension tab, and retire `crates/hfm-player`.
+
+- [ ] **Move `oxide_source.rs` and `ytdlp.rs` from `hfm-player` into `hfm-media`:**
+  - Keep `OxideSource` (muxed + split adaptive streams) and `ytdlp` resolution (`yt-dlp` + `qjs`) pure Rust inside `hfm-media`.
+  - Check whether `oxideav` exposes hardware-accelerated video decode (VAAPI / D3D11VA / VideoToolbox) to offload 1080p CPU decoding.
+- [ ] **Create headless `MediaSession` in `hfm-media`:**
+  - Refactor `crates/hfm-player/src/pipeline_manager.rs` into a headless `MediaSession` inside `hfm-media` (removing `cpal`, `winit`, `wgpu`, `egui`, and `rfd` dependencies).
+  - Preserve `MediaBuffer`, `SlotPool`, `AudioClock`, `SeekGeneration`, and `SEMANTICS.md` invariants.
+  - **Fix trailing video speed-up after audio EOF:** Anchor video PTS pacing to a monotonic wall-clock fallback once audio hits EOS so trailing video frames play at `1.0×` native FPS instead of draining fast.
+- [ ] **Implement `/ws/media` endpoint (`crates/hfm-server`):**
+  - Accept JSON control messages (`load_url`, `load_file_path` / uploaded stream, `play`, `pause`, `seek`, `set_filters` for blackout & vocal isolation).
+  - Stream binary frames (`960×540` RGBA or fast-encoded frames + `pts_ns`) and binary audio chunks (`44.1 kHz` stereo `f32` PCM + `pts_ns`) to the connected tab.
+- [ ] **Build extension player tab (`extensions/hfm-extension/entrypoints/player/`):**
+  - `player.html`: Renders video frames to `<canvas>` (`putImageData` / WebGL2), plays PCM audio via a ring-buffered `AudioWorkletProcessor`, reports played audio frames back to drive `AudioClock`/scrubber sync, and provides HTML/CSS transport controls + `<input type="file">` drag-and-drop for local files.
+  - **Video interception in `content.ts`:**
+    - Generic `<video>` detector (`MutationObserver` + `play` listener / floating "Filter Video" badge) that pauses native playback and opens `player.html?url=<window.location.href>`.
+    - Thin YouTube SPA handler (`yt-navigate-finish` on `/watch` and `/shorts/`, ignoring hover previews inside `ytd-video-preview`).
+- [ ] **Retire `crates/hfm-player`:**
+  - Once `/ws/media` + `player.html` reaches feature parity, remove `crates/hfm-player` from workspace `Cargo.toml` (the standalone desktop version remains preserved at tags `2026.12.26` and `archive/pre-unified-server`).
+
+---
+
+## 4. Text Filter Upgrade (`crates/hfm-ml` + `/ws/text`)
+Goal: Replace the placeholder detox model with a permissively licensed model capable of catching broader semantic categories beyond profanity.
+
+- [ ] **Replace `s-nlp/bart-base-detox` (`crates/hfm-ml/src/text/`):**
+  - Swap `bart-base-detox` (`OpenRAIL++` use-restriction license, profanity-only scope) for a permissive (`MIT` / `Apache-2.0`) model/classifier capable of detecting broader harmful/immodest semantic categories (explicit descriptions, romance/erotica, etc.) alongside regex fallback.
+  - Document the new model and license in `THIRD_PARTY_LICENSES.md`.
+- [ ] **Wire `/ws/text` in `crates/hfm-server` and text DOM observer in `extensions/hfm-extension`:**
+  - Connect `MutationObserver` text node batching on allowlisted sites to `/ws/text` (requiring per-launch auth token).
+
+---
+
+## 5. Performance, Memory & Packaging (`xtask`)
+- [ ] **Profile heap & RSS memory (~2+ GB):** Run `heaptrack` or `DHAT` on `hfm-server` (comparing idle daemon vs. Vision-only vs. Vision+Audio active) to identify what holds ~2+ GB RSS (OpenVINO compiled GPU contexts, `SlotPool`/`MediaBuffer` capacities, or `oxideav` buffers).
+- [ ] **Evaluate `PPHumanSeg` INT8 quantization (`crates/hfm-ml`):** Benchmark `human_segmentation_pphumanseg_2023mar_int8.onnx` vs. FP32 across CPU (AVX2/VNNI) and GPU (OpenVINO / DirectML) for both latency and mask accuracy; also explore reducing non-human false positives (confidence thresholding / temporal smoothing).
+- [ ] **Future audio ML (`crates/hfm-ml::audio`):** Add female-to-male voice pitch/gender classification and conversion while passing male speech through untouched.
+- [ ] **Update `xtask` (`xtask/src/pack/`):**
+  - Replace `hfm-player` packaging config with `hfm-server` (bundling `hfm-server` launcher + core binary, OpenVINO libraries, `yt-dlp` + `qjs`, and ONNX models into one distribution archive).
+- [ ] **Debug ergonomics:** Enable `parking_lot` background deadlock detector in debug builds.
