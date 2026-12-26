@@ -1,11 +1,11 @@
 # Project TODO
 
 > **Architectural Direction:**
-> Retiring the standalone `wgpu`/`egui` desktop media player (`crates/hfm-player`, archived at tags `2026.12.26` and `archive/pre-unified-server`) and unifying all filtering (image, video/audio, and text) into **one localhost Rust server (`crates/hfm-server`)** paired with **one WXT browser extension (`extensions/hfm-extension`)**.
+> Retiring the standalone `wgpu`/`egui` desktop media player (`crates/hfm-player`, archived at tags `2026.12.26` and `archive/pre-unified-server`) and unifying all filtering (image, video/audio, and text) into **one Rust server (`crates/hfm-server`)** (supporting both localhost `127.0.0.1` and opt-in LAN `0.0.0.0` access for mobile/secondary devices) paired with **one WXT browser extension (`extensions/hfm-extension`)**.
 >
 > **Why:**
 > - Users stay inside their normal browser workflow (YouTube, Reddit, X, etc.) for search, browsing, inline image/text filtering, and video playback in an extension-hosted tab (`player.html`) instead of juggling separate apps.
-> - Heavy ML inference (`PPHumanSeg`, `DTTNet`/`UVR-MDX-NET`, text models), `yt-dlp`, and `oxideav` remain native on `127.0.0.1` for full hardware acceleration (DirectML/OpenVINO/CoreML), shared model memory, and CORS/DRM bypass.
+> - Heavy ML inference (`PPHumanSeg`, `DTTNet`/`UVR-MDX-NET`, text models), `yt-dlp`, and `oxideav` remain native on the host PC/laptop for full hardware acceleration (DirectML/OpenVINO/CoreML), shared model memory, CORS/DRM bypass, and offloading filtering for mobile browsers.
 > - One binary + one extension prevents duplicate model RAM allocations, multiple ports/auth tokens, DOM mutation races, and redundant `xtask` runtime bundles.
 >
 > **Execution Priority Order:**
@@ -37,21 +37,22 @@ Goal: Make `hfm-ml` the sole crate owning ONNX Runtime sessions, execution provi
 
 ---
 
-## 2. Unified Localhost Server (`crates/hfm-server`) & Image Filter (`extensions/hfm-extension`)
-Goal: Evolve `crates/hfm-text-filter` into `crates/hfm-server` and `extensions/hfm-text-filter` into `extensions/hfm-extension`, shipping **Image Filtering** first.
+## 2. Unified Server (`crates/hfm-server`) & Image Filter (`extensions/hfm-extension`)
+Goal: Evolve `crates/hfm-text-filter` into `crates/hfm-server` and `extensions/hfm-text-filter` into `extensions/hfm-extension`, shipping **Image Filtering** first (with localhost default + opt-in LAN support).
 
 - [ ] **Rename/evolve `crates/hfm-text-filter` -> `crates/hfm-server`:**
-  - Keep `127.0.0.1` binding (default port `8377`), CORS layer, and `/health` endpoint.
+  - Default bind `127.0.0.1:8377`, with an opt-in `--lan` CLI flag / UI toggle to bind `0.0.0.0:8377` and display the host's LAN IP (`http://192.168.x.x:8377`) for pairing mobile/secondary devices.
   - **Dual launch modes (`main.rs`):**
-    - Default: Compact `eframe`/`egui` control panel (Start/Stop, port display, loaded models + RAM "Unload" buttons, and an "Open Media Player" button).
+    - Default: Compact `eframe`/`egui` control panel (Start/Stop, port & LAN IP display, auth token copy, loaded models + RAM "Unload" buttons, and an "Open Media Player" button).
     - Headless: `--daemon` CLI flag that skips `eframe` and runs the Axum server directly in the background.
-  - **Per-launch auth token & discovery file:** Generate a random secret token on startup and write `{ port, token }` to an OS app-data/config path readable by the browser extension; reject `/ws/*` connections missing the token so arbitrary websites cannot probe localhost.
+  - **Per-launch auth token & discovery file:** Generate a random secret token on startup and write `{ port, token }` to an OS app-data/config path for local discovery (and display in UI for mobile pairing); strictly require the token on all `/ws/*` and `/models/*` endpoints.
   - **Lazy / on-demand model allocation:** Store models behind `Option<...>` in `AppState` (`vision`, `audio`, `text`). Add `/models/status` and `/models/toggle` endpoints so users can load or drop individual ONNX sessions from the extension popup or `egui` window to reclaim RAM at any time.
 - [ ] **Implement `/ws/image` endpoint (`crates/hfm-server`):**
   - Accept downscaled image payloads (`192×192` RGBA or PNG/WebP bytes + request ID) over WebSocket.
   - Dispatch `PeopleSegFilter::contains_person` via `tokio::task::spawn_blocking` and return `{ id, safe: bool, coverage: f32 }`.
 - [ ] **Evolve `extensions/hfm-text-filter` -> `extensions/hfm-extension` & ship Image Filter UI:**
-  - **Popup (`entrypoints/popup/`):** Master enable toggle, per-site allowlist, server health indicator, feature toggles (**Images**, **Video**, **Text**) wired to `/models/toggle`, and **"Open Media Player"** button.
+  - **Popup (`entrypoints/popup/`):** Master enable toggle, per-site allowlist, configurable `serverUrl` + `authToken` (defaulting to `http://127.0.0.1:8377`, editable for LAN/mobile), server health indicator, feature toggles (**Images**, **Video**, **Text**) wired to `/models/toggle`, and **"Open Media Player"** button.
+  - **Background WebSocket bridge (`entrypoints/background.ts`):** Route `/ws/*` and `/models/*` connections through the background service worker so `https://` pages do not hit Mixed Content blocks when connecting to `ws://` on LAN IPs.
   - **Image content script (`entrypoints/content.ts`):**
     - Inject CSS immediately on allowlisted sites to blur `<img>` / `background-image` elements by default until verified safe (preventing flash of unfiltered content).
     - Use `MutationObserver` + `IntersectionObserver` to process visible/newly added images, downscaling via `OffscreenCanvas` (`192×192`) in-browser (which automatically includes browser session cookies and avoids server-side URL fetching) and unblurring when `/ws/image` returns `safe: true`.
@@ -70,7 +71,7 @@ Goal: Move media demuxing, `yt-dlp`, and A/V sync into `hfm-media`, stream filte
   - **Fix trailing video speed-up after audio EOF:** Anchor video PTS pacing to a monotonic wall-clock fallback once audio hits EOS so trailing video frames play at `1.0×` native FPS instead of draining fast.
 - [ ] **Implement `/ws/media` endpoint (`crates/hfm-server`):**
   - Accept JSON control messages (`load_url`, `load_file_path` / uploaded stream, `play`, `pause`, `seek`, `set_filters` for blackout & vocal isolation).
-  - Stream binary frames (`960×540` RGBA or fast-encoded frames + `pts_ns`) and binary audio chunks (`44.1 kHz` stereo `f32` PCM + `pts_ns`) to the connected tab.
+  - Stream binary frames (`960×540` raw RGBA on loopback or fast JPEG/WebP-encoded frames on LAN to fit Wi-Fi bandwidth + `pts_ns`) and binary audio chunks (`44.1 kHz` stereo `f32` PCM + `pts_ns`) to the connected tab.
 - [ ] **Build extension player tab (`extensions/hfm-extension/entrypoints/player/`):**
   - `player.html`: Renders video frames to `<canvas>` (`putImageData` / WebGL2), plays PCM audio via a ring-buffered `AudioWorkletProcessor`, reports played audio frames back to drive `AudioClock`/scrubber sync, and provides HTML/CSS transport controls + `<input type="file">` drag-and-drop for local files.
   - **Video interception in `content.ts`:**
