@@ -1,15 +1,14 @@
-# TEMPORARY WORKFLOW: One-off cross-platform build (Windows & macOS) for the final
-# standalone release of `hfm-player` (2026.12.26) before retiring `crates/hfm-player`
-# and migrating to the unified `hfm-server` + browser extension architecture.
-# Safe to delete or update to build `hfm-server` once the release is published.
+# TEMPORARY WORKFLOW: One-off macOS binary build for the final standalone
+# release of `hfm-player` (2026.12.26) before retiring `crates/hfm-player`.
+# Safe to delete once uploaded.
 
-name: Build & Release hfm-player (Temporary)
+name: Build & Release hfm-player macOS (Temporary)
 
 on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "Release tag to download dttnet_vocals.onnx from and upload bundles to"
+        description: "Release tag to upload binaries to"
         required: true
         default: "2026.12.26"
 
@@ -18,18 +17,7 @@ permissions:
 
 jobs:
   build:
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - os: windows-latest
-            asset: hfm-player-windows-x64.zip
-            rustflags: "-C link-arg=/STACK:8388608"
-          - os: macos-latest
-            asset: hfm-player-macos-universal.tar.gz
-            rustflags: ""
-
-    runs-on: ${{ matrix.os }}
+    runs-on: macos-latest
 
     steps:
       - name: Checkout repository
@@ -40,31 +28,24 @@ jobs:
       - name: Install Rust toolchain
         uses: dtolnay/rust-toolchain@stable
 
-      - name: Cache Cargo dependencies
-        uses: Swatinem/rust-cache@v2
-
-      - name: Download dttnet_vocals.onnx from draft release
-        shell: bash
-        run: |
-          mkdir -p crates/hfm-media/models
-          gh release download "${{ inputs.tag }}" -p "dttnet_vocals.onnx" -D crates/hfm-media/models
-        env:
-          GH_TOKEN: ${{ github.token }}
-
-      - name: Build and package distribution archive
+      - name: Build macOS binaries
         shell: bash
         env:
-          RUSTFLAGS: ${{ matrix.rustflags }}
           CARGO_PROFILE_RELEASE_DEBUG: "false"
           CARGO_PROFILE_RELEASE_SPLIT_DEBUGINFO: "off"
           CARGO_PROFILE_RELEASE_STRIP: "true"
         run: |
           rm -f .cargo/config.toml
-          cargo run --package xtask -- dist hfm-player --profile release
+          cargo build --package hfm-player --bin launcher --bin hfm-player --profile release --features only-gui-no-console --features no-default-video
+          mkdir -p macos-bins
+          cp target/release/launcher macos-bins/hfm-player
+          cp target/release/hfm-player macos-bins/hfm-player-core
+          cp target/release/libonnxruntime_providers_* macos-bins/ 2>/dev/null || true
+          tar -czf hfm-player-macos-bins.tar.gz -C macos-bins .
 
       - name: Upload bundle to GitHub Release
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ inputs.tag }}
           draft: true
-          files: ${{ matrix.asset }}
+          files: hfm-player-macos-bins.tar.gz
