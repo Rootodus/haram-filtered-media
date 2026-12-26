@@ -1,0 +1,61 @@
+# TEMPORARY WORKFLOW: One-off cross-platform build (Windows & macOS) for the final
+# standalone release of `hfm-player` (2026.12.26) before retiring `crates/hfm-player`
+# and migrating to the unified `hfm-server` + browser extension architecture.
+# Safe to delete or update to build `hfm-server` once the release is published.
+
+name: Build & Release hfm-player (Temporary)
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag to download dttnet_vocals.onnx from and upload bundles to"
+        required: true
+        default: "2026.12.26"
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            asset: hfm-player-windows-x64.zip
+          - os: macos-latest
+            asset: hfm-player-macos-universal.tar.gz
+
+    runs-on: ${{ matrix.os }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.tag }}
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache Cargo dependencies
+        uses: Swatinem/rust-cache@v2
+
+      - name: Download dttnet_vocals.onnx from draft release
+        shell: bash
+        run: |
+          mkdir -p crates/hfm-media/models
+          gh release download "${{ inputs.tag }}" -p "dttnet_vocals.onnx" -D crates/hfm-media/models
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+      - name: Build and package distribution archive
+        shell: bash
+        run: cargo xtask dist hfm-player
+
+      - name: Upload bundle to GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ inputs.tag }}
+          draft: true
+          files: ${{ matrix.asset }}
