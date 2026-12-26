@@ -24,8 +24,10 @@ jobs:
         include:
           - os: windows-latest
             asset: hfm-player-windows-x64.zip
+            rustflags: "-C link-arg=/STACK:8388608"
           - os: macos-latest
             asset: hfm-player-macos-universal.tar.gz
+            rustflags: ""
 
     runs-on: ${{ matrix.os }}
 
@@ -51,7 +53,13 @@ jobs:
 
       - name: Build and package distribution archive
         shell: bash
-        run: cargo xtask dist hfm-player
+        env:
+          RUSTFLAGS: ${{ matrix.rustflags }}
+          CARGO_PROFILE_RELEASE_DEBUG: "0"
+          CARGO_PROFILE_RELEASE_STRIP: "symbols"
+        run: |
+          rm -f .cargo/config.toml
+          cargo run --package xtask -- dist hfm-player --profile release
 
       - name: Upload bundle to GitHub Release
         uses: softprops/action-gh-release@v2
