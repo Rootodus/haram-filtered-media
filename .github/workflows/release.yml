@@ -51,6 +51,8 @@ jobs:
 
       - name: Build and package distribution archive
         shell: bash
+        env:
+          RUSTC_WRAPPER: ""
         run: cargo xtask dist hfm-player
 
       - name: Upload bundle to GitHub Release
