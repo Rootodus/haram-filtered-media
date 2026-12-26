@@ -26,6 +26,7 @@
 Goal: Make `hfm-ml` the sole crate owning ONNX Runtime sessions, execution providers, and model implementations across vision, audio, and text.
 
 - [x] **Consolidate `PeopleSegFilter` and `BartDetoxFilter` into `hfm-ml`.**
+- [x] **Gate `ort` `openvino` feature to Linux only (`crates/hfm-ml/Cargo.toml` & `crates/hfm-ml/src/engine.rs`):** Keep `openvino` restricted to `target_os = "linux"` (with `directml` on Windows and `coreml` on Apple), because `ort` prebuilt binaries do not bundle multiple GPU execution providers together and fail to link on Windows.
 - [ ] **Move `spectrogram_sep.rs` from `hfm-media` into `hfm-ml::audio`:**
   - Move `crates/hfm-media/src/ml/spectrogram_sep.rs` -> `crates/hfm-ml/src/audio/spectrogram_sep.rs` (moving `realfft` dependency to `crates/hfm-ml/Cargo.toml`).
   - Re-export `VocalModel`, `SpectrogramModelSpec`, `SpectrogramSepConfig`, `StereoStftProcessor`, and `spawn_spectrogram_sep_worker` from `hfm-media::ml` temporarily so `hfm-player` stays green until Phase 3 retires it.
@@ -104,4 +105,5 @@ Goal: Replace the placeholder detox model with a permissively licensed model cap
   - Gate `needs_openvino` to `cfg!(target_os = "linux")` (matching `crates/hfm-ml/Cargo.toml` and `SessionConfig::video_default()`, since Windows uses DirectML and macOS uses CoreML).
   - Replace the Rust `tar` crate extraction with built-in system `tar -xzf` (available natively on Linux, macOS, and Windows 10+) so Intel's OpenVINO `.tgz` archives never fail on PAX/extended headers.
   - Host `dttnet_vocals.onnx` at a direct download URL so `xtask` fetches and caches it automatically on clean machines/CI without requiring a manual Python export first.
+  - Note: If Apple `ld` hits symbol errors on `hfm-server` under `[profile.final-release]` (`lto = "fat"`), override `CARGO_PROFILE_FINAL_RELEASE_LTO=thin` on macOS.
 - [ ] **Debug ergonomics:** Enable `parking_lot` background deadlock detector in debug builds.
