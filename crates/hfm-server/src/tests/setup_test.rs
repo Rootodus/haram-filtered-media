@@ -52,16 +52,16 @@ fn test_resolve_config_in_dirs_success() {
 }
 
 #[test]
-fn test_resolve_config_in_dirs_fallback_tools_data() {
+fn test_resolve_config_in_dirs_fallback_ml_data() {
     let dir = tempdir().unwrap();
     let base = dir.path().to_path_buf();
 
-    // Create fake model dir, but put banned words in tools/data
+    // Create fake model dir, and put banned words in crates/hfm-ml/data
     let model_dir = base.join("models").join("bart-base-detox").join("onnx");
     fs::create_dir_all(&model_dir).unwrap();
-    let tools_data = base.join("tools").join("data");
-    fs::create_dir_all(&tools_data).unwrap();
-    fs::write(tools_data.join("banned_words.txt"), "word2").unwrap();
+    let ml_data = base.join("crates").join("hfm-ml").join("data");
+    fs::create_dir_all(&ml_data).unwrap();
+    fs::write(ml_data.join("banned_words.txt"), "word2").unwrap();
 
     let (resolved_model, words) = resolve_config_in_dirs(&[base]).unwrap();
     assert_eq!(resolved_model, model_dir);

@@ -1,0 +1,349 @@
+//! Control Panel and Headless Daemon for `hfm-server`.
+
+use std::net::{IpAddr, UdpSocket};
+use std::sync::Arc;
+use std::thread;
+
+use crossbeam_channel::{Receiver, bounded};
+use eframe::egui::{self, CentralPanel, ScrollArea, Ui};
+use tokio::sync::oneshot;
+
+use hfm_server::auth::{generate_token, write_discovery_file};
+use hfm_server::server::run_server;
+use hfm_server::state::ServerState;
+
+enum ServerStatus {
+    Running(String),
+    Stopped,
+    Error(String),
+}
+
+enum UiServerState {
+    Stopped,
+    Running(String),
+    Error(String),
+}
+
+struct ServerConnection {
+    stop_tx: Option<oneshot::Sender<()>>,
+    status_rx: Receiver<ServerStatus>,
+    handle: thread::JoinHandle<()>,
+}
+
+struct ServerApp {
+    ui_state: UiServerState,
+    port: u16,
+    lan_mode: bool,
+    state: Arc<ServerState>,
+    connection: Option<ServerConnection>,
+    show_logs: bool,
+    token_copied_until: Option<std::time::Instant>,
+}
+
+impl ServerApp {
+    fn new(lan_mode: bool) -> Self {
+        let token = generate_token();
+        let state = ServerState::new(token);
+        Self {
+            ui_state: UiServerState::Stopped,
+            port: 8377,
+            lan_mode,
+            state,
+            connection: None,
+            show_logs: false,
+            token_copied_until: None,
+        }
+    }
+
+    fn start_server(&mut self) {
+        let (status_tx, status_rx) = bounded(8);
+        let (stop_tx, stop_rx) = oneshot::channel::<()>();
+
+        let port = self.port;
+        let lan_mode = self.lan_mode;
+        let state = self.state.clone();
+
+        let handle = thread::Builder::new()
+            .name("hfm-server-runtime".to_string())
+            .spawn(move || {
+                let rt = match tokio::runtime::Runtime::new() {
+                    Ok(rt) => rt,
+                    Err(e) => {
+                        let _ = status_tx.send(ServerStatus::Error(format!("Tokio error: {e}")));
+                        return;
+                    }
+                };
+
+                rt.block_on(async {
+                    let bind_ip = if lan_mode { "0.0.0.0" } else { "127.0.0.1" };
+                    let addr = format!("{bind_ip}:{port}");
+
+                    let listener = match tokio::net::TcpListener::bind(&addr).await {
+                        Ok(l) => l,
+                        Err(e) => {
+                            let _ = status_tx
+                                .send(ServerStatus::Error(format!("Failed to bind {addr}: {e}")));
+                            return;
+                        }
+                    };
+
+                    if let Err(e) = write_discovery_file(port, &state.token) {
+                        state.push_log(format!("Warning: failed to write discovery file: {e}"));
+                    }
+
+                    let display_url = if lan_mode {
+                        match detect_lan_ip() {
+                            Some(ip) => format!("http://{ip}:{port} (LAN)"),
+                            None => format!("http://0.0.0:{port} (LAN)"),
+                        }
+                    } else {
+                        format!("http://127.0.0.1:{port}")
+                    };
+
+                    let _ = status_tx.send(ServerStatus::Running(display_url));
+
+                    tokio::select! {
+                        res = run_server(state.clone(), listener) => {
+                            if let Err(e) = res {
+                                let _ = status_tx.send(ServerStatus::Error(e));
+                            }
+                        }
+                        _ = stop_rx => {
+                            state.push_log("Server stopped by user");
+                        }
+                    }
+                });
+
+                let _ = status_tx.send(ServerStatus::Stopped);
+            })
+            .expect("Failed to spawn server runtime thread");
+
+        self.connection = Some(ServerConnection {
+            stop_tx: Some(stop_tx),
+            status_rx,
+            handle,
+        });
+    }
+
+    fn stop_server(&mut self) {
+        if let Some(mut conn) = self.connection.take() {
+            if let Some(tx) = conn.stop_tx.take() {
+                let _ = tx.send(());
+            }
+            let _ = conn.handle.join();
+        }
+        self.state.unload_vision();
+        self.state.unload_text();
+        *self.state.audio_enabled.write() = false;
+        self.ui_state = UiServerState::Stopped;
+    }
+
+    fn poll_status(&mut self) {
+        if let Some(conn) = &self.connection {
+            while let Ok(status) = conn.status_rx.try_recv() {
+                match status {
+                    ServerStatus::Running(url) => self.ui_state = UiServerState::Running(url),
+                    ServerStatus::Stopped => self.ui_state = UiServerState::Stopped,
+                    ServerStatus::Error(e) => self.ui_state = UiServerState::Error(e),
+                }
+            }
+
+            if conn.handle.is_finished() {
+                if let Some(conn) = self.connection.take() {
+                    let _ = conn.handle.join();
+                }
+                if !matches!(self.ui_state, UiServerState::Error(_)) {
+                    self.ui_state = UiServerState::Stopped;
+                }
+            }
+        }
+    }
+
+    fn render_ui(&mut self, ui: &mut Ui) {
+        CentralPanel::default().show(ui, |ui| {
+            ui.heading("HFM Unified Server");
+            ui.add_space(6.0);
+
+            let is_running = matches!(self.ui_state, UiServerState::Running(_));
+
+            ui.horizontal(|ui| {
+                ui.add_enabled_ui(!is_running, |ui| {
+                    ui.checkbox(&mut self.lan_mode, "Allow LAN access (0.0.0.0)");
+                });
+            });
+
+            ui.add_space(8.0);
+
+            match &self.ui_state {
+                UiServerState::Stopped => {
+                    ui.colored_label(egui::Color32::YELLOW, "Status: Stopped");
+                    ui.add_space(8.0);
+                    if ui.button("Start Server").clicked() {
+                        self.start_server();
+                    }
+                }
+                UiServerState::Running(url) => {
+                    ui.colored_label(egui::Color32::GREEN, format!("Status: Running at {url}"));
+                    ui.add_space(8.0);
+                    if ui.button("Stop Server").clicked() {
+                        self.stop_server();
+                    }
+                }
+                UiServerState::Error(e) => {
+                    ui.colored_label(egui::Color32::RED, format!("Error: {e}"));
+                    ui.add_space(8.0);
+                    if ui.button("Dismiss").clicked() {
+                        self.ui_state = UiServerState::Stopped;
+                    }
+                }
+            }
+
+            ui.separator();
+
+            ui.horizontal(|ui| {
+                ui.label("Auth Token:");
+                ui.monospace(&self.state.token);
+                if ui.button("Copy").clicked() {
+                    ui.ctx().copy_text(self.state.token.clone());
+                    self.token_copied_until =
+                        Some(std::time::Instant::now() + std::time::Duration::from_secs(2));
+                }
+                if let Some(until) = self.token_copied_until
+                    && std::time::Instant::now() < until
+                {
+                    ui.colored_label(egui::Color32::GREEN, "Copied!");
+                }
+            });
+
+            ui.separator();
+
+            ui.label("Active Models:");
+            let status = self.state.status();
+
+            ui.horizontal(|ui| {
+                ui.label(format!(
+                    "Vision (PPHumanSeg): {}",
+                    if status.vision { "Loaded" } else { "Unloaded" }
+                ));
+                if status.vision && ui.button("Unload").clicked() {
+                    self.state.unload_vision();
+                }
+            });
+
+            ui.horizontal(|ui| {
+                ui.label(format!(
+                    "Text (Detox): {}",
+                    if status.text { "Loaded" } else { "Unloaded" }
+                ));
+                if status.text && ui.button("Unload").clicked() {
+                    self.state.unload_text();
+                }
+            });
+
+            ui.horizontal(|ui| {
+                let mut audio = status.audio;
+                if ui.checkbox(&mut audio, "Audio Filtering Enabled").changed() {
+                    *self.state.audio_enabled.write() = audio;
+                }
+            });
+
+            ui.separator();
+
+            ui.horizontal(|ui| {
+                let label = if self.show_logs {
+                    "Hide Logs"
+                } else {
+                    "Show Logs"
+                };
+                if ui.button(label).clicked() {
+                    self.show_logs = !self.show_logs;
+                }
+                if self.show_logs && ui.button("Clear").clicked() {
+                    self.state.logs.lock().clear();
+                }
+            });
+
+            if self.show_logs {
+                ui.add_space(4.0);
+                ScrollArea::vertical()
+                    .max_height(140.0)
+                    .stick_to_bottom(true)
+                    .show(ui, |ui| {
+                        let logs = self.state.logs.lock();
+                        for line in logs.iter() {
+                            ui.monospace(line);
+                        }
+                    });
+            }
+        });
+    }
+}
+
+impl eframe::App for ServerApp {
+    fn ui(&mut self, ui: &mut Ui, _frame: &mut eframe::Frame) {
+        self.poll_status();
+        if matches!(self.ui_state, UiServerState::Running(_)) {
+            ui.ctx()
+                .request_repaint_after(std::time::Duration::from_millis(200));
+        }
+        self.render_ui(ui);
+    }
+}
+
+/// Detect the host's primary LAN IPv4 address without sending network traffic.
+fn detect_lan_ip() -> Option<IpAddr> {
+    let socket = UdpSocket::bind("0.0.0.0:0").ok()?;
+    socket.connect("8.8.8.8:80").ok()?;
+    Some(socket.local_addr().ok()?.ip())
+}
+
+fn run_daemon(lan_mode: bool, port: u16) {
+    let token = generate_token();
+    let state = ServerState::new(token.clone());
+    let bind_ip = if lan_mode { "0.0.0.0" } else { "127.0.0.1" };
+    let addr = format!("{bind_ip}:{port}");
+
+    if let Ok(path) = write_discovery_file(port, &token) {
+        println!("[SERVER] Discovery info written to {}", path.display());
+    }
+    println!("[SERVER] Auth token: {token}");
+    if lan_mode && let Some(ip) = detect_lan_ip() {
+        println!("[SERVER] LAN URL: http://{ip}:{port}");
+    }
+
+    let rt = tokio::runtime::Runtime::new().expect("Failed to create Tokio runtime");
+    rt.block_on(async move {
+        let listener = tokio::net::TcpListener::bind(&addr)
+            .await
+            .unwrap_or_else(|e| panic!("Failed to bind {addr}: {e}"));
+        if let Err(e) = run_server(state, listener).await {
+            eprintln!("[SERVER] Fatal error: {e}");
+            std::process::exit(1);
+        }
+    });
+}
+
+fn main() -> Result<(), eframe::Error> {
+    env_logger::init();
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    let lan_mode = args.iter().any(|a| a == "--lan");
+    let daemon_mode = args.iter().any(|a| a == "--daemon");
+
+    if daemon_mode {
+        run_daemon(lan_mode, 8377);
+        return Ok(());
+    }
+
+    let options = eframe::NativeOptions {
+        viewport: egui::ViewportBuilder::default()
+            .with_inner_size([460.0, 420.0])
+            .with_title("HFM Unified Server"),
+        ..Default::default()
+    };
+
+    eframe::run_native(
+        "hfm-server",
+        options,
+        Box::new(move |_cc| Ok(Box::new(ServerApp::new(lan_mode)))),
+    )
+}

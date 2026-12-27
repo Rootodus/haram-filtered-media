@@ -1,0 +1,115 @@
+//! Shared server state holding active worker handles, auth token, and runtime logs.
+
+use std::collections::VecDeque;
+use std::path::Path;
+use std::sync::Arc;
+
+use anyhow::Result;
+use parking_lot::{Mutex, RwLock};
+use tokio::sync::Mutex as AsyncMutex;
+
+use crate::protocol::ModelsStatusResponse;
+use crate::setup;
+use crate::workers::{TextWorker, VisionWorker};
+
+const MAX_LOG_LINES: usize = 200;
+
+pub struct ServerState {
+    pub token: String,
+    pub vision: RwLock<Option<VisionWorker>>,
+    pub vision_init_lock: AsyncMutex<()>,
+    pub text: RwLock<Option<TextWorker>>,
+    pub text_init_lock: AsyncMutex<()>,
+    pub audio_enabled: RwLock<bool>,
+    pub logs: Mutex<VecDeque<String>>,
+}
+
+impl ServerState {
+    pub fn new(token: String) -> Arc<Self> {
+        Arc::new(Self {
+            token,
+            vision: RwLock::new(None),
+            vision_init_lock: AsyncMutex::new(()),
+            text: RwLock::new(None),
+            text_init_lock: AsyncMutex::new(()),
+            audio_enabled: RwLock::new(false),
+            logs: Mutex::new(VecDeque::with_capacity(MAX_LOG_LINES)),
+        })
+    }
+
+    pub fn push_log(&self, line: impl Into<String>) {
+        let mut logs = self.logs.lock();
+        if logs.len() >= MAX_LOG_LINES {
+            logs.pop_front();
+        }
+        logs.push_back(line.into());
+    }
+
+    pub fn status(&self) -> ModelsStatusResponse {
+        ModelsStatusResponse {
+            vision: self.vision.read().is_some(),
+            audio: *self.audio_enabled.read(),
+            text: self.text.read().is_some(),
+        }
+    }
+
+    /// Return an active `VisionWorker`, auto-loading `PeopleSegFilter` on first call
+    /// while coalescing concurrent initialization attempts behind `vision_init_lock`.
+    pub async fn get_or_init_vision(&self) -> Result<VisionWorker> {
+        if let Some(worker) = self.vision.read().clone() {
+            return Ok(worker);
+        }
+
+        let _guard = self.vision_init_lock.lock().await;
+        if let Some(worker) = self.vision.read().clone() {
+            return Ok(worker);
+        }
+
+        let model_path = hfm_ml::resolve_asset_path(
+            "models/human_segmentation_pphumanseg_2023mar.onnx",
+            Some(Path::new(env!("CARGO_MANIFEST_DIR"))),
+        );
+        self.push_log(format!(
+            "Loading vision model from {}",
+            model_path.display()
+        ));
+
+        let worker = VisionWorker::spawn(model_path).await?;
+        *self.vision.write() = Some(worker.clone());
+        self.push_log("Vision worker ready");
+        Ok(worker)
+    }
+
+    /// Explicitly unload the Vision worker, dropping its channels and freeing RAM/VRAM.
+    pub fn unload_vision(&self) {
+        if self.vision.write().take().is_some() {
+            self.push_log("Unloaded vision model");
+        }
+    }
+
+    /// Return an active `TextWorker`, auto-loading `BartDetoxFilter` on first call.
+    pub async fn get_or_init_text(&self) -> Result<TextWorker> {
+        if let Some(worker) = self.text.read().clone() {
+            return Ok(worker);
+        }
+
+        let _guard = self.text_init_lock.lock().await;
+        if let Some(worker) = self.text.read().clone() {
+            return Ok(worker);
+        }
+
+        let (model_dir, words) = setup::resolve_config().map_err(|e| anyhow::anyhow!(e))?;
+        self.push_log(format!("Loading text model from {}", model_dir.display()));
+
+        let worker = TextWorker::spawn(model_dir, words).await?;
+        *self.text.write() = Some(worker.clone());
+        self.push_log("Text worker ready");
+        Ok(worker)
+    }
+
+    pub fn unload_text(&self) {
+        if self.text.write().take().is_some() {
+            self.push_log("Unloaded text model");
+        }
+    }
+}

@@ -34,7 +34,10 @@ pub fn resolve_config_in_dirs(candidates: &[PathBuf]) -> Result<(PathBuf, Vec<St
 
         let b_paths = [
             base.join("banned_words.txt"),
-            base.join("tools").join("data").join("banned_words.txt"),
+            base.join("crates")
+                .join("hfm-ml")
+                .join("data")
+                .join("banned_words.txt"),
         ];
 
         for b_path in &b_paths {
@@ -48,10 +51,12 @@ pub fn resolve_config_in_dirs(candidates: &[PathBuf]) -> Result<(PathBuf, Vec<St
     Err("Could not find 'models/bart-base-detox/onnx' and 'banned_words.txt' in any candidate directory.".to_string())
 }
 
-/// Resolves the configuration using the standard search order:
-/// 1. Executable directory (distribution)
-/// 2. Current working directory (development)
-/// 3. Crate root (cargo run)
+/// Resolves the configuration using `hfm_ml::candidate_base_dirs` search order:
+/// 1. Current working directory (dist root or repo root)
+/// 2. Executable directory (packaged `lib/` or standalone binary dir)
+/// 3. Executable parent directory (`../` when core binary sits inside `lib/`)
+/// 4. Workspace root (`./models/` and `crates/hfm-ml/data/banned_words.txt`)
+/// 5. Crate root (`CARGO_MANIFEST_DIR`)
 pub fn resolve_config() -> Result<(PathBuf, Vec<String>), String> {
     let candidates = hfm_ml::candidate_base_dirs(Some(Path::new(env!("CARGO_MANIFEST_DIR"))));
     resolve_config_in_dirs(&candidates)
