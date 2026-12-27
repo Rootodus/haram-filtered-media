@@ -29,6 +29,7 @@ _temp.txt
 .aider*
 !.aider.conf.yml
 .idea/
-/crates/hfm-text-filter/tools/data/paradetox/
-/crates/hfm-text-filter/tools/results/
+/crates/hfm-ml/tools/data/paradetox/
+/crates/hfm-ml/tools/results/
 !extensions/hfm-text-filter/public/icon/*.png
+!extensions/hfm-extension/public/icon/*.png
