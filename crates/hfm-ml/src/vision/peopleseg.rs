@@ -16,7 +16,6 @@ use ort::{
     value::{Value, ValueType},
 };
 use parking_lot::Mutex;
-use std::time::Instant;
 
 pub struct PeopleSegFilter {
     session: Mutex<Session>,
@@ -108,7 +107,7 @@ impl PeopleSegFilter {
         })
     }
 
-    /// Build nearest‑neighbour row and column maps for a given target resolution.
+    /// Build nearest-neighbour row and column maps for a given target resolution.
     fn build_nearest_maps(&self, target_w: usize, target_h: usize) -> (Vec<usize>, Vec<usize>) {
         let model_w = self.model_w;
         let model_h = self.model_h;
@@ -178,37 +177,42 @@ impl PeopleSegFilter {
         }
         output
     }
-}
 
-impl VideoFilter for PeopleSegFilter {
-    fn filter_frame(&self, rgba: &mut [u8], width: u32, height: u32) -> Result<()> {
-        let frame_start = Instant::now();
-        let orig_w = width as usize;
-        let orig_h = height as usize;
-        if rgba.len() != orig_w * orig_h * 4 {
-            return Err(anyhow!("Buffer size mismatch"));
-        }
-
-        let model_h = self.model_h;
-        let model_w = self.model_w;
+    /// Resize RGBA image of arbitrary positive dimensions to `(model_w, model_h)`
+    /// and convert to planar `[3, model_h, model_w]` f32 normalized to `0.0..=1.0`.
+    pub(crate) fn preprocess_rgba_to_planar(
+        rgba: &[u8],
+        orig_w: usize,
+        orig_h: usize,
+        model_w: usize,
+        model_h: usize,
+    ) -> Vec<f32> {
         let plane_stride = model_h * model_w;
-
-        // --- 1. Preprocessing: box‑filter downscale + planar RGB f32 ---
-        let pre_start = Instant::now();
         let mut input_buf = vec![0.0f32; 3 * plane_stride];
 
-        let block_w = orig_w / model_w; // exactly 5
-        let block_h_exact = orig_h as f32 / model_h as f32; // ~2.8125
+        // Fast path when caller already resized to exact model dimensions (e.g. 192x192).
+        if orig_w == model_w && orig_h == model_h {
+            for (i, px) in rgba.chunks_exact(4).enumerate() {
+                input_buf[i] = px[0] as f32 / 255.0;
+                input_buf[plane_stride + i] = px[1] as f32 / 255.0;
+                input_buf[2 * plane_stride + i] = px[2] as f32 / 255.0;
+            }
+            return input_buf;
+        }
 
         for y_out in 0..model_h {
-            let start_y = (y_out as f32 * block_h_exact) as usize;
-            let end_y = (((y_out + 1) as f32 * block_h_exact) as usize).min(orig_h);
+            let start_y = (y_out * orig_h) / model_h;
+            let end_y = (((y_out + 1) * orig_h) / model_h)
+                .max(start_y + 1)
+                .min(orig_h);
             let actual_h = end_y - start_y;
-            let cell_pixel_count = (block_w * actual_h) as f32;
 
             for x_out in 0..model_w {
-                let start_x = x_out * block_w;
-                let end_x = (start_x + block_w).min(orig_w);
+                let start_x = (x_out * orig_w) / model_w;
+                let end_x = (((x_out + 1) * orig_w) / model_w)
+                    .max(start_x + 1)
+                    .min(orig_w);
+                let actual_w = end_x - start_x;
 
                 let mut sum_r = 0u32;
                 let mut sum_g = 0u32;
@@ -225,17 +229,35 @@ impl VideoFilter for PeopleSegFilter {
                 }
 
                 let target_idx = y_out * model_w + x_out;
-                let denom = cell_pixel_count * 255.0;
+                let denom = (actual_w * actual_h) as f32 * 255.0;
                 input_buf[target_idx] = sum_r as f32 / denom;
                 input_buf[plane_stride + target_idx] = sum_g as f32 / denom;
                 input_buf[2 * plane_stride + target_idx] = sum_b as f32 / denom;
             }
         }
 
-        let _pre_dur = pre_start.elapsed();
+        input_buf
+    }
 
-        // --- 2. Inference ---
-        let inf_start = Instant::now();
+    /// Run preprocessing + ONNX inference and return the binary mask (`0` or `1`)
+    /// at model resolution (`model_w * model_h`).
+    fn infer_person_mask(&self, rgba: &[u8], orig_w: usize, orig_h: usize) -> Result<Vec<u8>> {
+        anyhow::ensure!(
+            orig_w > 0 && orig_h > 0,
+            "Invalid image dimensions: {orig_w}x{orig_h}"
+        );
+        anyhow::ensure!(
+            rgba.len() == orig_w * orig_h * 4,
+            "Buffer size mismatch: expected {}, got {}",
+            orig_w * orig_h * 4,
+            rgba.len()
+        );
+
+        let model_h = self.model_h;
+        let model_w = self.model_w;
+        let plane_stride = model_h * model_w;
+
+        let input_buf = Self::preprocess_rgba_to_planar(rgba, orig_w, orig_h, model_w, model_h);
         let input_tensor = Value::from_array(([1, 3, model_h, model_w], input_buf))?;
 
         let mut session_guard = self.session.lock();
@@ -244,12 +266,66 @@ impl VideoFilter for PeopleSegFilter {
             .get(self.output_name.as_str())
             .ok_or_else(|| anyhow!("Output tensor missing"))?;
         let (_, raw_slice) = output_tensor.try_extract_tensor::<f32>()?;
-        let _inf_dur = inf_start.elapsed();
 
-        // --- 3. Postprocess: fused upscale + blackout ---
-        let post_start = Instant::now();
+        let view =
+            ndarray::ArrayView4::from_shape((1, self.num_classes, model_h, model_w), raw_slice)
+                .map_err(|e| anyhow!("Shape error: {:?}", e))?;
 
-        // Build or retrieve the nearest‑neighbour maps (lazy, once)
+        let mut mask = vec![0u8; plane_stride];
+        for y in 0..model_h {
+            let row = y * model_w;
+            for x in 0..model_w {
+                let confidence = view[[0, 1, y, x]];
+                mask[row + x] = u8::from(confidence > self.mask_threshold);
+            }
+        }
+
+        Ok(mask)
+    }
+
+    /// Compute the fraction (`0.0..=1.0`) of pixels classified as a person.
+    pub fn person_coverage_ratio(&self, rgba: &[u8], width: u32, height: u32) -> Result<f32> {
+        let mask = self.infer_person_mask(rgba, width as usize, height as usize)?;
+        let person_pixels = mask.iter().filter(|&&v| v == 1).count();
+        Ok(person_pixels as f32 / mask.len() as f32)
+    }
+
+    /// Returns `true` when `person_coverage_ratio` meets or exceeds `min_coverage`.
+    pub fn contains_person(
+        &self,
+        rgba: &[u8],
+        width: u32,
+        height: u32,
+        min_coverage: f32,
+    ) -> Result<bool> {
+        Ok(self.person_coverage_ratio(rgba, width, height)? >= min_coverage)
+    }
+}
+
+impl VideoFilter for PeopleSegFilter {
+    fn filter_frame(&self, rgba: &mut [u8], width: u32, height: u32) -> Result<()> {
+        let orig_w = width as usize;
+        let orig_h = height as usize;
+
+        let mut mask = self.infer_person_mask(rgba, orig_w, orig_h)?;
+
+        if self.dilation_iterations > 0 && self.dilation_kernel_size > 1 {
+            mask = Self::dilate_mask(
+                &mask,
+                self.model_w,
+                self.model_h,
+                self.dilation_kernel_size as usize,
+                self.dilation_iterations as usize,
+            );
+        }
+
+        // Reuse mask_low buffer to keep existing field active without extra allocations
+        {
+            let mut mask_low = self.mask_low.lock();
+            mask_low.clear();
+            mask_low.extend_from_slice(&mask);
+        }
+
         let mut y_guard = self.src_y_map.lock();
         let mut x_guard = self.src_x_map.lock();
 
@@ -259,69 +335,21 @@ impl VideoFilter for PeopleSegFilter {
             *x_guard = Some(x_map);
         }
 
-        // Take references that live as long as the guards
         let src_y_map = y_guard.as_ref().unwrap();
         let src_x_map = x_guard.as_ref().unwrap();
+        let model_w = self.model_w;
 
-        // Interpret output as [1, num_classes, model_h, model_w]
-        let view =
-            ndarray::ArrayView4::from_shape((1, self.num_classes, model_h, model_w), raw_slice)
-                .map_err(|e| anyhow!("Shape error: {:?}", e))?;
-
-        // Reuse mask_low buffer
-        let mut mask_low = self.mask_low.lock();
-        mask_low.clear();
-        mask_low.resize(plane_stride, 0);
-
-        // Extract class 1 (person) into mask_low
-        for y in 0..model_h {
-            let row = y * model_w;
-            for x in 0..model_w {
-                let confidence = view[[0, 1, y, x]];
-                mask_low[row + x] = if confidence > self.mask_threshold {
-                    1
-                } else {
-                    0
-                };
-            }
-        }
-
-        // Optional dilation (if enabled)
-        if self.dilation_iterations > 0 && self.dilation_kernel_size > 1 {
-            let dilated = Self::dilate_mask(
-                &mask_low,
-                model_w,
-                model_h,
-                self.dilation_kernel_size as usize,
-                self.dilation_iterations as usize,
-            );
-            *mask_low = dilated;
-        }
-
-        // Fused loop: upscale + blackout in one pass
-        anyhow::ensure!(
-            orig_w > 0 && orig_h > 0,
-            "Invalid frame dimensions: {orig_w}x{orig_h}"
-        );
         anyhow::ensure!(src_y_map.len() == orig_h, "src_y_map length mismatch");
         anyhow::ensure!(src_x_map.len() == orig_w, "src_x_map length mismatch");
-        anyhow::ensure!(
-            rgba.len() == orig_w * orig_h * 4,
-            "RGBA buffer length mismatch"
-        );
+
         for (&src_y, dst_row) in src_y_map.iter().zip(rgba.chunks_exact_mut(orig_w * 4)) {
             let src_row = src_y * model_w;
             for (&src_x, px) in src_x_map.iter().zip(dst_row.as_chunks_mut::<4>().0) {
-                if mask_low[src_row + src_x] == 1 {
+                if mask[src_row + src_x] == 1 {
                     *px = [0, 0, 0, 255];
                 }
             }
         }
-
-        // Guards go out of scope here, releasing the locks
-
-        let _post_dur = post_start.elapsed();
-        let _total_dur = frame_start.elapsed();
 
         Ok(())
     }

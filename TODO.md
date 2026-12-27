@@ -25,7 +25,7 @@ Goal: Make `hfm-ml` the sole crate owning ONNX Runtime sessions, execution provi
 - [x] **Move `spectrogram_sep.rs` from `hfm-media` into `hfm-ml::audio`:**
   - Move `crates/hfm-media/src/ml/spectrogram_sep.rs` -> `crates/hfm-ml/src/audio/spectrogram_sep.rs` (moving `realfft` dependency to `crates/hfm-ml/Cargo.toml`).
   - Re-export `VocalModel`, `SpectrogramModelSpec`, `SpectrogramSepConfig`, `StereoStftProcessor`, and `spawn_spectrogram_sep_worker` from `hfm-media::ml` temporarily so `hfm-player` stays green until Phase 3 retires it.
-- [ ] **Extend `PeopleSegFilter` (`crates/hfm-ml/src/vision/peopleseg.rs`) for static webpage images:**
+- [x] **Extend `PeopleSegFilter` (`crates/hfm-ml/src/vision/peopleseg.rs`) for static webpage images:**
   - Keep `filter_frame(&self, rgba: &mut [u8], width: u32, height: u32) -> Result<()>` for in-place video blackout.
   - Add `person_coverage_ratio(&self, rgba: &[u8], width: u32, height: u32) -> Result<f32>` (and `contains_person(..., min_coverage: f32) -> Result<bool>`) returning the fraction of pixels exceeding `mask_threshold` so `/ws/image` can classify webpage images without loading a second model.
 - [ ] **Verify OpenVINO graph optimization level (`crates/hfm-ml/src/config.rs`):**
