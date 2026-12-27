@@ -35,22 +35,24 @@ Goal: Make `hfm-ml` the sole crate owning ONNX Runtime sessions, execution provi
 Goal: Evolve `crates/hfm-text-filter` into `crates/hfm-server` and `extensions/hfm-text-filter` into `extensions/hfm-extension`, shipping **Image Filtering** first (with localhost default + opt-in LAN support).
 
 - [ ] **Rename/evolve `crates/hfm-text-filter` -> `crates/hfm-server`:**
-  - Default bind `127.0.0.1:8377`, with an opt-in `--lan` CLI flag / UI toggle to bind `0.0.0.0:8377` and display the host's LAN IP (`http://192.168.x.x:8377`) for pairing mobile/secondary devices.
-  - **Dual launch modes (`main.rs`):**
-    - Default: Compact `eframe`/`egui` control panel (Start/Stop, port & LAN IP display, auth token copy, loaded models + RAM "Unload" buttons, and an "Open Media Player" button).
+  - **Actor / worker-thread model ownership (zero nested locks):** Never wrap ML models in `Arc<Mutex<Option<Box<dyn ...>>>>`. Own each model exclusively on a dedicated background worker thread and communicate over bounded `tokio::sync::mpsc` channels (`ServerState` holds `RwLock<Option<WorkerHandle>>`; dropping the sender terminates the worker and frees RAM/VRAM immediately).
+  - **Single shared Vision worker with priority channels:** Share one `PeopleSegFilter` across `/ws/media` (high-priority `video_tx`) and `/ws/image` (normal-priority `image_tx`), always draining `video_rx.try_recv()` before pulling from `image_rx`. Auto-load on first request (guarded by a single-flight init lock) and unload explicitly via `/models/toggle`.
+  - **Network & CLI launch modes (`main.rs`):**
+    - Default bind `127.0.0.1:8377`, with an opt-in `--lan` CLI flag / UI toggle to bind `0.0.0.0:8377` and display the host's LAN IP (`http://192.168.x.x:8377`) for pairing mobile/secondary devices.
+    - Default UI: Compact `eframe`/`egui` control panel (Start/Stop, port & LAN IP display, auth token copy, loaded models + RAM "Unload" buttons, and an "Open Media Player" button).
     - Headless: `--daemon` CLI flag that skips `eframe` and runs the Axum server directly in the background.
   - **Expandable log & error viewer:** Route runtime/ML/pipeline errors into an expandable log drawer inside the `eframe` control panel (and forward them as JSON error messages to connected `/ws/*` clients) so warnings and failures remain visible without a console window.
-  - **Per-launch auth token & discovery file:** Generate a random secret token on startup and write `{ port, token }` to an OS app-data/config path for local discovery (and display in UI for mobile pairing); strictly require the token on all `/ws/*` and `/models/*` endpoints.
-  - **Lazy / on-demand model allocation:** Store models behind `Option<...>` in `AppState` (`vision`, `audio`, `text`). Add `/models/status` and `/models/toggle` endpoints so users can load or drop individual ONNX sessions from the extension popup or `egui` window to reclaim RAM at any time.
+  - **Per-launch auth token & discovery file:** Generate a random secret token on startup and write `{ port, token }` to an OS app-data/config path for local discovery (and display in UI for mobile pairing); strictly require bearer or `?token=` auth on all `/ws/*` and `/models/*` endpoints while keeping `/health` public.
+  - **Lazy / on-demand model endpoints:** Implement `GET /models/status` and `POST /models/toggle` (`vision`, `audio`, `text`) so users can load or drop individual ONNX sessions from the extension popup or `egui` window to reclaim RAM at any time.
 - [ ] **Implement `/ws/image` endpoint (`crates/hfm-server`):**
-  - Accept downscaled image payloads (`192×192` RGBA or PNG/WebP bytes + request ID) over WebSocket.
-  - Dispatch `PeopleSegFilter::contains_person` via `tokio::task::spawn_blocking` and return `{ id, safe: bool, coverage: f32 }`.
+  - Accept downscaled image payloads (`192×192` RGBA or PNG/WebP bytes + request ID) over WebSocket using a 13-byte binary header `[req_id: u64 LE][format: u8 (0 = Raw RGBA, 1 = WebP/PNG)][width: u16 LE][height: u16 LE]` + payload (raw RGBA on loopback to hit `PeopleSegFilter`'s fast path; WebP on LAN to save Wi-Fi bandwidth).
+  - Dispatch `PeopleSegFilter::contains_person` / `person_coverage_ratio` via `image_tx` to the Vision worker and return JSON `{ id, safe: bool, coverage: f32 }`.
 - [ ] **Evolve `extensions/hfm-text-filter` -> `extensions/hfm-extension` & ship Image Filter UI:**
-  - **Popup (`entrypoints/popup/`):** Master enable toggle, per-site allowlist, configurable `serverUrl` + `authToken` (defaulting to `http://127.0.0.1:8377`, editable for LAN/mobile), server health indicator, feature toggles (**Images**, **Video**, **Text**) wired to `/models/toggle`, and **"Open Media Player"** button.
-  - **Background WebSocket bridge (`entrypoints/background.ts`):** Route `/ws/*` and `/models/*` connections through the background service worker so `https://` pages do not hit Mixed Content blocks when connecting to `ws://` on LAN IPs.
-  - **Image content script (`entrypoints/content.ts`):**
-    - Inject CSS immediately on allowlisted sites to blur `<img>` / `background-image` elements by default until verified safe (preventing flash of unfiltered content).
-    - Use `MutationObserver` + `IntersectionObserver` to process visible/newly added images, downscaling via `OffscreenCanvas` (`192×192`) in-browser (which automatically includes browser session cookies and avoids server-side URL fetching) and unblurring when `/ws/image` returns `safe: true`.
+  - **Popup (`entrypoints/popup/`):** Master enable toggle, per-site allowlist, configurable `serverUrl` + `authToken` (defaulting to `http://127.0.0.1:8377`, editable for LAN/mobile), `/health` server status indicator, feature toggles (**Images**, **Video**, **Text**) wired to `/models/toggle`, and **"Open Media Player"** button.
+  - **Background WebSocket bridge & CORS-safe fetcher (`entrypoints/background.ts`):** Route `/ws/*` and `/models/*` connections through the background service worker so `https://` pages do not hit Mixed Content blocks when connecting to `ws://` on LAN IPs. Perform `fetch` + `createImageBitmap` + `192×192` `OffscreenCanvas` downscaling inside `background.ts` (using `host_permissions` to include browser session cookies and avoid cross-origin tainted canvas errors), backed by a viewport-prioritized concurrency queue (max 4 in-flight).
+  - **Zero-flash image content script (`entrypoints/content.ts`):**
+    - Inject CSS immediately at `document_start` on allowlisted sites to blur `<img>` / `background-image` elements by default until verified safe (`[data-hfm-safe="1"]`), preventing flash of unfiltered content.
+    - Use `MutationObserver` + `IntersectionObserver` to process visible/newly added images, send URLs to `background.ts`, and unblur when `/ws/image` returns `safe: true`.
 
 ---
 
