@@ -1,6 +1,8 @@
 use super::*;
 
-fn assert_stft_roundtrip(spec: SpectrogramModelSpec) {
+const SAMPLE_RATE: u32 = 44_100;
+
+fn assert_stft_roundtrip(spec: SpectrogramSpec) {
     let win = spec.window_samples();
     let mut signal = vec![0.0f32; win * 2];
     let f1 = 64.0 * SAMPLE_RATE as f32 / spec.n_fft as f32;
@@ -11,7 +13,7 @@ fn assert_stft_roundtrip(spec: SpectrogramModelSpec) {
         signal[i * 2 + 1] = 0.3 * (2.0 * std::f32::consts::PI * f2 * t).cos();
     }
 
-    let mut proc = StereoStftProcessor::new(spec);
+    let mut proc = StereoStft::new(spec);
     let mut tensor = vec![0.0f32; 4 * spec.dim_f * spec.dim_t];
     let mut reconstructed = vec![0.0f32; win * 2];
 
@@ -38,10 +40,10 @@ fn assert_stft_roundtrip(spec: SpectrogramModelSpec) {
 
 #[test]
 fn dttnet_stft_roundtrip_is_accurate() {
-    assert_stft_roundtrip(SpectrogramModelSpec::dttnet());
+    assert_stft_roundtrip(SpectrogramSpec::dttnet());
 }
 
 #[test]
 fn mdx_stft_roundtrip_is_accurate() {
-    assert_stft_roundtrip(SpectrogramModelSpec::mdx_net());
+    assert_stft_roundtrip(SpectrogramSpec::mdx_net());
 }

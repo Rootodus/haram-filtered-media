@@ -2,11 +2,10 @@
 //! on `crates/hfm-media/assets/video_with_music.mp4`.
 
 use crossbeam_channel::bounded;
+use hfm_media::audio::spawn_vocal_sep_worker;
 use hfm_media::coordination::SeekGeneration;
 use hfm_media::media_messages::{ProcessedAudioChunk, RawAudioChunk};
-use hfm_media::ml::{
-    ExecutionProvider, SpectrogramModelSpec, SpectrogramSepConfig, spawn_spectrogram_sep_worker,
-};
+use hfm_ml::{ExecutionProvider, SpectrogramSpec, VocalSepConfig};
 use oxideav::StreamDecoder;
 use oxideav::core::registry::container::ReadSeek;
 use oxideav::core::registry::source::SourceOutput;
@@ -284,7 +283,7 @@ fn snr_db(reference: &[f32], estimate: &[f32]) -> f64 {
 
 fn run_spectrogram_model(
     model_path: &Path,
-    spec: SpectrogramModelSpec,
+    spec: SpectrogramSpec,
     provider: ExecutionProvider,
     input: &[f32],
 ) -> (Vec<f32>, f64) {
@@ -292,14 +291,14 @@ fn run_spectrogram_model(
     let (proc_tx, proc_rx) = bounded::<ProcessedAudioChunk>(32);
     let generation = Arc::new(SeekGeneration::new());
 
-    let cfg = SpectrogramSepConfig {
+    let cfg = VocalSepConfig {
         model_path: model_path.to_string_lossy().to_string(),
         provider,
         spec,
     };
 
     let t0 = Instant::now();
-    let worker = spawn_spectrogram_sep_worker(cfg, raw_rx, proc_tx, generation);
+    let worker = spawn_vocal_sep_worker(cfg, raw_rx, proc_tx, generation);
 
     let mut padded = input.to_vec();
     padded.resize(padded.len() + spec.window_samples() * 2, 0.0);
@@ -373,19 +372,19 @@ fn main() {
             "uvr_mdx_voc_ft",
             "UVR-MDX-NET-Voc_FT.onnx",
             "eval_1_uvr_voc_ft.wav",
-            SpectrogramModelSpec::mdx_net(),
+            SpectrogramSpec::mdx_net(),
         ),
         (
             "kim_vocal_2",
             "Kim_Vocal_2.onnx",
             "eval_2_kim_vocal_2.wav",
-            SpectrogramModelSpec::mdx_net(),
+            SpectrogramSpec::mdx_net(),
         ),
         (
             "dttnet_vocals",
             "dttnet_vocals.onnx",
             "eval_3_dttnet.wav",
-            SpectrogramModelSpec::dttnet(),
+            SpectrogramSpec::dttnet(),
         ),
     ];
 

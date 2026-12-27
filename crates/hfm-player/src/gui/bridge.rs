@@ -17,7 +17,7 @@ pub(crate) enum GuiCommand {
     ToggleAudioProcessing,
     ChangeVideoBackend(super::Backend),
     ChangeAudioBackend(super::Backend),
-    ChangeVocalModel(hfm_media::ml::VocalModel),
+    ChangeVocalModel(hfm_ml::VocalModel),
     TogglePlayPause,
     Seek(SeekDelta),
     VolumeUp(u8),

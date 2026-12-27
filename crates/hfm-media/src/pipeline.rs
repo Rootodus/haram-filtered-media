@@ -4,9 +4,9 @@
 use crate::buffer::{MediaBuffer, Pts, VideoFrame};
 use crate::coordination::{PlaybackState, SeekGeneration};
 use crate::memory::{PackedIndex, SlotPool};
-use crate::ml::PeopleSegFilter;
 use crossbeam_channel::{Receiver, Sender, bounded};
 use hfm_ml::VideoFilter;
+use hfm_ml::vision::PeopleSegFilter;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
 use std::thread;

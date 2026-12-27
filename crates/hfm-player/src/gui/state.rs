@@ -2,7 +2,7 @@
 
 use crate::ytdlp::{ResolvedMedia, SearchResult};
 use hfm_media::coordination::PlaybackState;
-use hfm_media::ml::VocalModel;
+use hfm_ml::VocalModel;
 use std::path::PathBuf;
 
 /// Available execution backends for ONNX models.

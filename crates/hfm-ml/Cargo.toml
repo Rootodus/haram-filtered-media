@@ -12,6 +12,7 @@ tokenizers = { workspace = true }
 regex = { workspace = true }
 thiserror = { workspace = true }
 parking_lot = { workspace = true }
+realfft = { workspace = true }
 
 [target.'cfg(target_os = "linux")'.dependencies]
 ort = { workspace = true, features = ["openvino"] }
@@ -27,7 +28,6 @@ ort = { workspace = true }
 
 [dev-dependencies]
 proptest = { workspace = true }
-
 
 [lints]
 workspace = true

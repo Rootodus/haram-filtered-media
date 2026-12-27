@@ -305,7 +305,7 @@ fn setup_ui(ui: &mut egui::Ui, state: &mut AppState, bridge: &Bridge) {
                                     .width(190.0)
                                     .selected_text(state.vocal_model.display_name())
                                     .show_ui(ui, |ui| {
-                                        for model in hfm_media::ml::VocalModel::ALL {
+                                        for model in hfm_ml::VocalModel::ALL {
                                             ui.selectable_value(
                                                 &mut state.vocal_model,
                                                 model,

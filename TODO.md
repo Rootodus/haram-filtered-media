@@ -22,7 +22,7 @@ Goal: Make `hfm-ml` the sole crate owning ONNX Runtime sessions, execution provi
 
 - [x] **Consolidate `PeopleSegFilter` and `BartDetoxFilter` into `hfm-ml`.**
 - [x] **Gate `ort` `openvino` feature to Linux only (`crates/hfm-ml/Cargo.toml` & `crates/hfm-ml/src/engine.rs`):** Keep `openvino` restricted to `target_os = "linux"` (with `directml` on Windows and `coreml` on Apple), because `ort` prebuilt binaries do not bundle multiple GPU execution providers together and fail to link on Windows.
-- [ ] **Move `spectrogram_sep.rs` from `hfm-media` into `hfm-ml::audio`:**
+- [x] **Move `spectrogram_sep.rs` from `hfm-media` into `hfm-ml::audio`:**
   - Move `crates/hfm-media/src/ml/spectrogram_sep.rs` -> `crates/hfm-ml/src/audio/spectrogram_sep.rs` (moving `realfft` dependency to `crates/hfm-ml/Cargo.toml`).
   - Re-export `VocalModel`, `SpectrogramModelSpec`, `SpectrogramSepConfig`, `StereoStftProcessor`, and `spawn_spectrogram_sep_worker` from `hfm-media::ml` temporarily so `hfm-player` stays green until Phase 3 retires it.
 - [ ] **Extend `PeopleSegFilter` (`crates/hfm-ml/src/vision/peopleseg.rs`) for static webpage images:**

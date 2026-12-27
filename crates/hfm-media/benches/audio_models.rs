@@ -1,13 +1,11 @@
 use criterion::{Criterion, criterion_group, criterion_main};
 use crossbeam_channel::{Receiver, Sender, bounded};
+use hfm_media::audio::spawn_vocal_sep_worker;
 use hfm_media::coordination::SeekGeneration;
 use hfm_media::media_messages::{ProcessedAudioChunk, RawAudioChunk};
-use hfm_media::ml::{
-    ExecutionProvider, PeopleSegFilter, SpectrogramModelSpec, SpectrogramSepConfig,
-    spawn_spectrogram_sep_worker,
-};
 use hfm_media::pipeline::{HEIGHT, VIDEO_SLOT_SIZE, WIDTH};
-use hfm_ml::{SessionConfig, VideoFilter};
+use hfm_ml::vision::PeopleSegFilter;
+use hfm_ml::{ExecutionProvider, SessionConfig, SpectrogramSpec, VideoFilter, VocalSepConfig};
 use std::hint::black_box;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -61,7 +59,7 @@ fn bench_single_audio_model(
     c: &mut Criterion,
     label: &str,
     filename: &str,
-    spec: SpectrogramModelSpec,
+    spec: SpectrogramSpec,
     provider: ExecutionProvider,
 ) {
     let model_path = resolve_model_path(filename);
@@ -77,7 +75,7 @@ fn bench_single_audio_model(
     let hop_samples = ((window_samples as f64) * (1.0 - OVERLAP_RATIO)) as usize;
     let hop_duration_secs = hop_samples as f64 / SAMPLE_RATE;
 
-    let cfg = SpectrogramSepConfig {
+    let cfg = VocalSepConfig {
         model_path: model_path.to_string_lossy().to_string(),
         provider: provider.clone(),
         spec,
@@ -88,7 +86,7 @@ fn bench_single_audio_model(
         bounded(8);
     let generation = Arc::new(SeekGeneration::new());
 
-    let worker = spawn_spectrogram_sep_worker(cfg, raw_rx, proc_tx, generation);
+    let worker = spawn_vocal_sep_worker(cfg, raw_rx, proc_tx, generation);
 
     // Measure cold-start (session compilation + first 5.94s window)
     let first_chunk = RawAudioChunk {
@@ -156,17 +154,17 @@ fn bench_vocal_candidates(c: &mut Criterion) {
         (
             "dttnet_vocals",
             "dttnet_vocals.onnx",
-            SpectrogramModelSpec::dttnet(),
+            SpectrogramSpec::dttnet(),
         ),
         (
             "kim_vocal_2",
             "Kim_Vocal_2.onnx",
-            SpectrogramModelSpec::mdx_net(),
+            SpectrogramSpec::mdx_net(),
         ),
         (
             "uvr_mdx_voc_ft",
             "UVR-MDX-NET-Voc_FT.onnx",
-            SpectrogramModelSpec::mdx_net(),
+            SpectrogramSpec::mdx_net(),
         ),
     ];
 
@@ -191,11 +189,11 @@ fn bench_full_ml_contention_dttnet(c: &mut Criterion) {
     let filter = PeopleSegFilter::new(&video_path.to_string_lossy(), Some(v_cfg))
         .expect("Failed to load PeopleSegFilter");
 
-    let spec = SpectrogramModelSpec::dttnet();
+    let spec = SpectrogramSpec::dttnet();
     let window_samples = spec.window_samples();
     let hop_samples = ((window_samples as f64) * (1.0 - OVERLAP_RATIO)) as usize;
 
-    let a_cfg = SpectrogramSepConfig {
+    let a_cfg = VocalSepConfig {
         model_path: audio_path.to_string_lossy().to_string(),
         provider: audio_ep.clone(),
         spec,
@@ -206,7 +204,7 @@ fn bench_full_ml_contention_dttnet(c: &mut Criterion) {
     let generation = Arc::new(SeekGeneration::new());
     let stop_bg = Arc::new(AtomicBool::new(false));
 
-    let worker = spawn_spectrogram_sep_worker(a_cfg, raw_rx, proc_tx, generation);
+    let worker = spawn_vocal_sep_worker(a_cfg, raw_rx, proc_tx, generation);
 
     raw_tx
         .send(RawAudioChunk {

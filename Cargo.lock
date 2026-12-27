@@ -2451,7 +2451,6 @@ dependencies = [
  "parking_lot 0.13.0",
  "pollster",
  "proptest",
- "realfft",
  "static_assertions",
 ]
 
@@ -2464,6 +2463,7 @@ dependencies = [
  "ort",
  "parking_lot 0.13.0",
  "proptest",
+ "realfft",
  "regex",
  "thiserror 2.0.24",
  "tokenizers",

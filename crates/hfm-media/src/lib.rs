@@ -1,7 +1,6 @@
 pub mod audio;
 pub mod coordination;
 pub mod media_messages;
-pub mod ml;
 pub mod pipeline;
 
 pub(crate) mod buffer;

@@ -1,34 +1,28 @@
-//! Spectrogram-based vocal isolation worker (DTTNet & UVR MDX-Net).
+//! Spectrogram-based vocal isolation (DTTNet & UVR MDX-Net).
 //!
 //! Computes stereo STFT -> ONNX `[1, 4, dim_f, dim_t]` -> stereo iSTFT
-//! with 25% overlap-add across windows, matching `demucs.rs` channel semantics.
+//! with 25% overlap-add across windows.
 
-use crate::coordination::SeekGeneration;
-use crate::media_messages::{ProcessedAudioChunk, RawAudioChunk};
-use crate::ml::{ExecutionProvider, SessionConfig, build_session};
+use crate::{ExecutionProvider, SessionConfig, build_session, ort};
 use anyhow::{Result, anyhow};
-use crossbeam_channel::{Receiver, Sender};
-use hfm_ml::ort;
-use hfm_ml::ort::session::Session;
-use hfm_ml::ort::value::TensorRef;
+use ort::session::Session;
+use ort::value::TensorRef;
 use realfft::num_complex::Complex32;
 use realfft::{ComplexToReal, RealFftPlanner, RealToComplex};
 use std::sync::Arc;
-use std::thread::JoinHandle;
 
-const SAMPLE_RATE: u32 = 44_100;
 const OVERLAP_RATIO: f32 = 0.25;
 
 /// STFT and tensor dimensions for a spectrogram-domain vocal model.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct SpectrogramModelSpec {
+pub struct SpectrogramSpec {
     pub n_fft: usize,
     pub hop_length: usize,
     pub dim_f: usize,
     pub dim_t: usize,
 }
 
-impl SpectrogramModelSpec {
+impl SpectrogramSpec {
     /// Spec for `dttnet_vocals.onnx` (`vocalsg32_ep4082.ckpt`).
     pub const fn dttnet() -> Self {
         Self {
@@ -86,23 +80,23 @@ impl VocalModel {
         }
     }
 
-    pub const fn spec(self) -> SpectrogramModelSpec {
+    pub const fn spec(self) -> SpectrogramSpec {
         match self {
-            Self::DttnetVocals => SpectrogramModelSpec::dttnet(),
-            Self::UvrMdxVocFt | Self::KimVocal2 => SpectrogramModelSpec::mdx_net(),
+            Self::DttnetVocals => SpectrogramSpec::dttnet(),
+            Self::UvrMdxVocFt | Self::KimVocal2 => SpectrogramSpec::mdx_net(),
         }
     }
 }
 
-/// Configuration for the spectrogram vocal separation worker.
+/// Configuration for `VocalSepFilter`.
 #[derive(Debug, Clone)]
-pub struct SpectrogramSepConfig {
+pub struct VocalSepConfig {
     pub model_path: String,
     pub provider: ExecutionProvider,
-    pub spec: SpectrogramModelSpec,
+    pub spec: SpectrogramSpec,
 }
 
-impl SpectrogramSepConfig {
+impl VocalSepConfig {
     pub fn to_session_config(&self) -> SessionConfig {
         let mut cfg = SessionConfig::audio_default();
         cfg.optimization_level = self.provider.default_optimization_level();
@@ -112,8 +106,8 @@ impl SpectrogramSepConfig {
 }
 
 /// Reusable stereo STFT / iSTFT processor matching `torch.stft(..., center=True)`.
-pub struct StereoStftProcessor {
-    spec: SpectrogramModelSpec,
+pub struct StereoStft {
+    spec: SpectrogramSpec,
     window: Vec<f32>,
     r2c: Arc<dyn RealToComplex<f32>>,
     c2r: Arc<dyn ComplexToReal<f32>>,
@@ -123,8 +117,8 @@ pub struct StereoStftProcessor {
     cola_norm: Vec<f32>,
 }
 
-impl StereoStftProcessor {
-    pub fn new(spec: SpectrogramModelSpec) -> Self {
+impl StereoStft {
+    pub fn new(spec: SpectrogramSpec) -> Self {
         let n_fft = spec.n_fft;
         let hop = spec.hop_length;
         let win_samples = spec.window_samples();
@@ -135,8 +129,6 @@ impl StereoStftProcessor {
             .map(|i| 0.5 * (1.0 - (2.0 * std::f32::consts::PI * i as f32 / n_fft as f32).cos()))
             .collect();
 
-        // Precompute Constant Overlap-Add (COLA) squared-window normalization envelope
-        // over the exact `dim_t` frames reconstructed in `inverse_stereo`.
         let mut cola_norm = vec![0.0f32; padded_len];
         for frame_idx in 0..spec.dim_t {
             let start = frame_idx * hop;
@@ -294,127 +286,121 @@ impl StereoStftProcessor {
     }
 }
 
-/// Spawn the spectrogram vocal separation worker thread.
-pub fn spawn_spectrogram_sep_worker(
-    config: SpectrogramSepConfig,
-    rx: Receiver<RawAudioChunk>,
-    tx: Sender<ProcessedAudioChunk>,
-    generation: Arc<SeekGeneration>,
-) -> JoinHandle<()> {
-    std::thread::Builder::new()
-        .name("spectrogram-sep-worker".to_string())
-        .spawn(move || {
-            let session_config = config.to_session_config();
-            let mut session = match build_session(&config.model_path, session_config) {
-                Ok(s) => s,
-                Err(e) => {
-                    eprintln!("SpectrogramSep session build failed: {e}");
-                    return;
-                }
-            };
+/// Stateful streaming vocal isolation filter with 25% overlap-add buffering.
+pub struct VocalSepFilter {
+    session: Session,
+    input_name: String,
+    output_name: String,
+    spec: SpectrogramSpec,
+    hop_samples: usize,
+    overlap_samples: usize,
+    hann: Vec<f32>,
+    stft: StereoStft,
+    stft_in_buf: Vec<f32>,
+    time_out_buf: Vec<f32>,
+    input_buffer: Vec<f32>,
+    overlap_out: Vec<f32>,
+    weight_acc: Vec<f32>,
+    is_first_chunk: bool,
+}
 
-            let input_name = session.inputs()[0].name().to_string();
-            let output_name = session.outputs()[0].name().to_string();
+impl VocalSepFilter {
+    pub fn new(config: &VocalSepConfig) -> Result<Self> {
+        let session = build_session(&config.model_path, config.to_session_config())?;
+        let input_name = session.inputs()[0].name().to_string();
+        let output_name = session.outputs()[0].name().to_string();
 
-            let spec = config.spec;
-            let window_samples = spec.window_samples();
-            let hop_samples = ((window_samples as f32) * (1.0 - OVERLAP_RATIO)) as usize;
-            let overlap_samples = window_samples - hop_samples;
+        let spec = config.spec;
+        let window_samples = spec.window_samples();
+        let hop_samples = ((window_samples as f32) * (1.0 - OVERLAP_RATIO)) as usize;
+        let overlap_samples = window_samples - hop_samples;
 
-            let hann: Vec<f32> = (0..window_samples)
-                .map(|i| {
-                    0.5 * (1.0
-                        - (2.0 * std::f32::consts::PI * i as f32 / (window_samples - 1) as f32)
-                            .cos())
-                })
-                .collect();
+        let hann: Vec<f32> = (0..window_samples)
+            .map(|i| {
+                0.5 * (1.0
+                    - (2.0 * std::f32::consts::PI * i as f32 / (window_samples - 1) as f32).cos())
+            })
+            .collect();
 
-            let mut stft = StereoStftProcessor::new(spec);
-            let mut stft_in_buf = vec![0.0f32; 4 * spec.dim_f * spec.dim_t];
-            let mut time_out_buf = vec![0.0f32; window_samples * 2];
+        Ok(Self {
+            session,
+            input_name,
+            output_name,
+            spec,
+            hop_samples,
+            overlap_samples,
+            hann,
+            stft: StereoStft::new(spec),
+            stft_in_buf: vec![0.0f32; 4 * spec.dim_f * spec.dim_t],
+            time_out_buf: vec![0.0f32; window_samples * 2],
+            input_buffer: Vec::new(),
+            overlap_out: vec![0.0; window_samples * 2],
+            weight_acc: vec![0.0; window_samples],
+            is_first_chunk: true,
+        })
+    }
 
-            let mut input_buffer: Vec<f32> = Vec::new();
-            let mut overlap_out: Vec<f32> = vec![0.0; window_samples * 2];
-            let mut weight_acc: Vec<f32> = vec![0.0; window_samples];
-            let mut next_output_pts_ns: Option<u64> = None;
-            let mut is_first_chunk = true;
+    /// Number of stereo sample frames emitted per completed hop (`196,608` @ 44.1 kHz).
+    pub fn hop_samples(&self) -> usize {
+        self.hop_samples
+    }
 
-            while let Ok(chunk) = rx.recv() {
-                if chunk.generation != generation.current() {
-                    input_buffer.clear();
-                    overlap_out.fill(0.0);
-                    weight_acc.fill(0.0);
-                    next_output_pts_ns = None;
-                    is_first_chunk = true;
-                    continue;
-                }
+    /// Reset internal overlap-add and input buffers (call on seek).
+    pub fn reset(&mut self) {
+        self.input_buffer.clear();
+        self.overlap_out.fill(0.0);
+        self.weight_acc.fill(0.0);
+        self.is_first_chunk = true;
+    }
 
-                if next_output_pts_ns.is_none() {
-                    next_output_pts_ns = Some(chunk.pts_ns);
-                }
+    /// Push interleaved stereo `f32` samples and receive zero or more separated hop chunks.
+    pub fn push_samples(&mut self, interleaved_stereo: &[f32]) -> Result<Vec<Vec<f32>>> {
+        let window_samples = self.spec.window_samples();
+        self.input_buffer.extend_from_slice(interleaved_stereo);
 
-                input_buffer.extend_from_slice(&chunk.samples);
+        let mut hops = Vec::new();
+        while self.input_buffer.len() >= window_samples * 2 {
+            run_window_inference(
+                &mut self.session,
+                &self.input_name,
+                &self.output_name,
+                &mut self.stft,
+                &self.spec,
+                &self.input_buffer[..window_samples * 2],
+                &mut self.stft_in_buf,
+                &mut self.time_out_buf,
+            )?;
 
-                while input_buffer.len() >= window_samples * 2 {
-                    if let Err(e) = run_window_inference(
-                        &mut session,
-                        &input_name,
-                        &output_name,
-                        &mut stft,
-                        &spec,
-                        &input_buffer[..window_samples * 2],
-                        &mut stft_in_buf,
-                        &mut time_out_buf,
-                    ) {
-                        eprintln!("SpectrogramSep inference error: {e}");
-                        return;
-                    }
+            for idx in 0..window_samples {
+                let w = if self.is_first_chunk && idx < self.overlap_samples {
+                    1.0
+                } else {
+                    self.hann[idx]
+                };
+                self.overlap_out[idx * 2] += self.time_out_buf[idx * 2] * w;
+                self.overlap_out[idx * 2 + 1] += self.time_out_buf[idx * 2 + 1] * w;
+                self.weight_acc[idx] += w;
+            }
+            self.is_first_chunk = false;
 
-                    for idx in 0..window_samples {
-                        let w = if is_first_chunk && idx < overlap_samples {
-                            1.0
-                        } else {
-                            hann[idx]
-                        };
-                        overlap_out[idx * 2] += time_out_buf[idx * 2] * w;
-                        overlap_out[idx * 2 + 1] += time_out_buf[idx * 2 + 1] * w;
-                        weight_acc[idx] += w;
-                    }
-                    is_first_chunk = false;
-
-                    let mut output_hop = vec![0.0; hop_samples * 2];
-                    for idx in 0..hop_samples {
-                        let norm = weight_acc[idx].max(1e-6);
-                        output_hop[idx * 2] = overlap_out[idx * 2] / norm;
-                        output_hop[idx * 2 + 1] = overlap_out[idx * 2 + 1] / norm;
-                    }
-
-                    overlap_out.drain(0..(hop_samples * 2));
-                    overlap_out.resize(window_samples * 2, 0.0);
-                    weight_acc.drain(0..hop_samples);
-                    weight_acc.resize(window_samples, 0.0);
-                    input_buffer.drain(0..(hop_samples * 2));
-
-                    let current_pts = next_output_pts_ns.unwrap_or(0);
-                    next_output_pts_ns = Some(
-                        current_pts + (hop_samples as u64 * 1_000_000_000 / SAMPLE_RATE as u64),
-                    );
-
-                    let msg = ProcessedAudioChunk {
-                        samples: output_hop,
-                        pts_ns: current_pts,
-                        generation: chunk.generation,
-                    };
-
-                    if tx.send(msg).is_err() {
-                        return;
-                    }
-                }
+            let mut output_hop = vec![0.0; self.hop_samples * 2];
+            for idx in 0..self.hop_samples {
+                let norm = self.weight_acc[idx].max(1e-6);
+                output_hop[idx * 2] = self.overlap_out[idx * 2] / norm;
+                output_hop[idx * 2 + 1] = self.overlap_out[idx * 2 + 1] / norm;
             }
 
-            println!("SpectrogramSep worker thread finished");
-        })
-        .expect("Failed to spawn SpectrogramSep worker thread")
+            self.overlap_out.drain(0..(self.hop_samples * 2));
+            self.overlap_out.resize(window_samples * 2, 0.0);
+            self.weight_acc.drain(0..self.hop_samples);
+            self.weight_acc.resize(window_samples, 0.0);
+            self.input_buffer.drain(0..(self.hop_samples * 2));
+
+            hops.push(output_hop);
+        }
+
+        Ok(hops)
+    }
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -422,8 +408,8 @@ pub fn run_window_inference(
     session: &mut Session,
     input_name: &str,
     output_name: &str,
-    stft: &mut StereoStftProcessor,
-    spec: &SpectrogramModelSpec,
+    stft: &mut StereoStft,
+    spec: &SpectrogramSpec,
     interleaved_in: &[f32],
     stft_buf: &mut [f32],
     interleaved_out: &mut [f32],
@@ -449,5 +435,5 @@ pub fn run_window_inference(
 }
 
 #[cfg(test)]
-#[path = "../tests/spectrogram_sep_test.rs"]
-mod spectrogram_sep_test;
+#[path = "../tests/vocal_sep_test.rs"]
+mod tests;

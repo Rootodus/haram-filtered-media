@@ -5,13 +5,12 @@ use crate::config::*;
 use crate::media_source::MediaSource;
 use crate::oxide_source::{MediaInput, OxideSource};
 use crossbeam_channel::{Receiver, Sender, bounded};
+use hfm_media::audio::spawn_vocal_sep_worker;
 use hfm_media::coordination::{AudioClock, BufferingFlag, PlaybackState, SeekGeneration};
 use hfm_media::media_messages::{ProcessedAudioChunk, RawAudioChunk, RawVideoFrame};
-use hfm_media::ml::{
-    PeopleSegFilter, SpectrogramSepConfig, VocalModel, spawn_spectrogram_sep_worker,
-};
 use hfm_media::pipeline::{FrameSource, PipelineController, PullOutcome, SeekDelta};
-use hfm_ml::{ExecutionProvider, SessionConfig};
+use hfm_ml::vision::PeopleSegFilter;
+use hfm_ml::{ExecutionProvider, SessionConfig, VocalModel, VocalSepConfig};
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
@@ -267,12 +266,12 @@ impl PipelineManager {
         config
     }
 
-    /// Build a SpectrogramSepConfig for the selected vocal isolation model and backend.
+    /// Build a VocalSepConfig for the selected vocal isolation model and backend.
     fn build_audio_config(
         &self,
         backend: crate::gui::Backend,
         vocal_model: VocalModel,
-    ) -> SpectrogramSepConfig {
+    ) -> VocalSepConfig {
         let audio_model_path = resolve_model_path(vocal_model.filename());
         let audio_model_path = audio_model_path.to_string_lossy().to_string();
         let provider = match backend {
@@ -313,7 +312,7 @@ impl PipelineManager {
                 }
             }
         };
-        SpectrogramSepConfig {
+        VocalSepConfig {
             model_path: audio_model_path,
             provider,
             spec: vocal_model.spec(),
@@ -428,7 +427,7 @@ impl PipelineManager {
         let (processed_audio_tx, processed_audio_rx) = bounded(128);
         self.audio_processor = Some(if audio_enabled {
             let audio_config = self.build_audio_config(audio_backend, vocal_model);
-            spawn_spectrogram_sep_worker(
+            spawn_vocal_sep_worker(
                 audio_config,
                 raw_audio_rx,
                 processed_audio_tx,

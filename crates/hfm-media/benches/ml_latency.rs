@@ -1,15 +1,13 @@
 use criterion::{Criterion, criterion_group, criterion_main};
 use crossbeam_channel::{Receiver, Sender, bounded, unbounded};
+use hfm_media::audio::spawn_vocal_sep_worker;
 use hfm_media::coordination::{PlaybackState, SeekGeneration};
 use hfm_media::media_messages::{ProcessedAudioChunk, RawAudioChunk};
-use hfm_media::ml::{
-    ExecutionProvider, PeopleSegFilter, SpectrogramSepConfig, VocalModel,
-    spawn_spectrogram_sep_worker,
-};
 use hfm_media::pipeline::{
     FrameSource, HEIGHT, PipelineController, PullOutcome, VIDEO_SLOT_SIZE, WIDTH,
 };
-use hfm_ml::{SessionConfig, VideoFilter};
+use hfm_ml::vision::PeopleSegFilter;
+use hfm_ml::{ExecutionProvider, SessionConfig, VideoFilter, VocalModel, VocalSepConfig};
 use std::hint::black_box;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -173,7 +171,7 @@ fn bench_audio_only(c: &mut Criterion) {
     }
 
     let provider = select_provider("HFM_BENCH_AUDIO_EP", true);
-    let audio_cfg = SpectrogramSepConfig {
+    let audio_cfg = VocalSepConfig {
         model_path: model_path.to_string_lossy().to_string(),
         provider: provider.clone(),
         spec,
@@ -184,7 +182,7 @@ fn bench_audio_only(c: &mut Criterion) {
         bounded(8);
     let generation = Arc::new(SeekGeneration::new());
 
-    let worker = spawn_spectrogram_sep_worker(audio_cfg, raw_rx, proc_tx, generation);
+    let worker = spawn_vocal_sep_worker(audio_cfg, raw_rx, proc_tx, generation);
 
     // Measure cold-start (session compilation + first 5.94s window inference)
     let first_chunk = RawAudioChunk {
@@ -272,7 +270,7 @@ fn bench_full_ml_contention(c: &mut Criterion) {
     let filter = PeopleSegFilter::new(&video_path.to_string_lossy(), Some(v_cfg))
         .expect("Failed to load PeopleSegFilter");
 
-    let a_cfg = SpectrogramSepConfig {
+    let a_cfg = VocalSepConfig {
         model_path: audio_path.to_string_lossy().to_string(),
         provider: audio_ep.clone(),
         spec,
@@ -283,7 +281,7 @@ fn bench_full_ml_contention(c: &mut Criterion) {
     let generation = Arc::new(SeekGeneration::new());
     let stop_bg = Arc::new(AtomicBool::new(false));
 
-    let audio_handle = spawn_spectrogram_sep_worker(a_cfg, raw_rx, proc_tx, generation);
+    let audio_handle = spawn_vocal_sep_worker(a_cfg, raw_rx, proc_tx, generation);
 
     // Prime audio worker with initial window
     raw_tx
