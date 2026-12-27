@@ -28,8 +28,6 @@ Goal: Make `hfm-ml` the sole crate owning ONNX Runtime sessions, execution provi
 - [x] **Extend `PeopleSegFilter` (`crates/hfm-ml/src/vision/peopleseg.rs`) for static webpage images:**
   - Keep `filter_frame(&self, rgba: &mut [u8], width: u32, height: u32) -> Result<()>` for in-place video blackout.
   - Add `person_coverage_ratio(&self, rgba: &[u8], width: u32, height: u32) -> Result<f32>` (and `contains_person(..., min_coverage: f32) -> Result<bool>`) returning the fraction of pixels exceeding `mask_threshold` so `/ws/image` can classify webpage images without loading a second model.
-- [ ] **Verify OpenVINO graph optimization level (`crates/hfm-ml/src/config.rs`):**
-  - Benchmark `GraphOptimizationLevel::Disable` vs. `GraphOptimizationLevel::Level1` for `ExecutionProvider::OpenVINO` (per OpenVINO recommendations) and update `default_optimization_level()` if latency or cold-start improves.
 
 ---
 
@@ -92,6 +90,8 @@ Goal: Replace the placeholder detox model with a permissively licensed model cap
 ---
 
 ## 5. Performance, Memory & Packaging (`xtask`)
+- [ ] **Verify OpenVINO graph optimization level (`crates/hfm-ml/src/config.rs`):**
+  - Benchmark `GraphOptimizationLevel::Disable` vs. `GraphOptimizationLevel::Level1` for `ExecutionProvider::OpenVINO` (per OpenVINO recommendations) and update `default_optimization_level()` if latency or cold-start improves.
 - [ ] **Profile heap & RSS memory (~2+ GB):** Run `heaptrack` or `DHAT` on `hfm-server` (comparing idle daemon vs. Vision-only vs. Vision+Audio active) to identify what holds ~2+ GB RSS (OpenVINO compiled GPU contexts, `SlotPool`/`MediaBuffer` capacities, or `oxideav` buffers).
 - [ ] **Evaluate `PPHumanSeg` INT8 quantization (`crates/hfm-ml`):** Benchmark `human_segmentation_pphumanseg_2023mar_int8.onnx` vs. FP32 across CPU (AVX2/VNNI) and GPU (OpenVINO / DirectML) for both latency and mask accuracy; also explore reducing non-human false positives (confidence thresholding / temporal smoothing).
 - [ ] **Future audio ML (`crates/hfm-ml::audio`):** Add female-to-male voice pitch/gender classification and conversion while passing male speech through untouched.
