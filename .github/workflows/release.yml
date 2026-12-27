@@ -1,6 +1,7 @@
-# TEMPORARY WORKFLOW: One-off macOS binary build for the final standalone
-# release of `hfm-player` (2026.12.26) before retiring `crates/hfm-player`.
-# Safe to delete once uploaded.
+# REFERENCE TEMPLATE: Preserved from the 2026.12.26 `hfm-player` release to keep
+# cross-platform CI flags (`RUSTFLAGS`, profile env overrides, `rust-cache`) handy
+# for Phase 5 when `xtask` is updated to build and package `hfm-server`.
+# Only triggers manually (`workflow_dispatch`).
 
 name: Build & Release hfm-player macOS (Temporary)
 
