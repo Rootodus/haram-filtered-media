@@ -12,7 +12,7 @@ export default defineConfig({
     ...(browser === 'firefox' && {
       browser_specific_settings: {
         gecko: {
-          id: 'hfm-text-filter@rootodus',
+          id: '{fdc322b7-d96a-4ed7-8bff-ff4846a64c1b}',
           data_collection_permissions: {
             required: ['none'],
           },
