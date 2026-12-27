@@ -17,11 +17,6 @@
 
 ---
 
-## 0. Post-Release Cleanup (Immediate)
-- [ ] **Clean up temporary release workflow:** Once GitHub Actions finishes attaching the Windows/macOS bundles to draft release `2026.12.26`, delete the temporary `dttnet_vocals.onnx` asset from the draft, publish `2026.12.26` as Latest Release, and remove `.github/workflows/release.yml` from `main`.
-
----
-
 ## 1. Core ML Consolidation (`crates/hfm-ml`)
 Goal: Make `hfm-ml` the sole crate owning ONNX Runtime sessions, execution providers, and model implementations across vision, audio, and text.
 
