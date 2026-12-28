@@ -1,7 +1,10 @@
 pub mod audio;
 pub mod coordination;
 pub mod media_messages;
+pub mod media_source;
 pub mod pipeline;
+pub mod pts_offset;
+pub mod ytdlp;
 
 pub(crate) mod buffer;
 pub(crate) mod memory;

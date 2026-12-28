@@ -10,47 +10,11 @@ use ringbuf::traits::{Consumer, Observer, Producer, Split};
 
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
 
+pub(crate) use hfm_media::audio::resample_interleaved;
 use hfm_media::coordination::{AudioClock, BufferingFlag, PlaybackState, SeekGeneration};
 use hfm_media::media_messages::ProcessedAudioChunk;
 
 const SPSC_CAPACITY: usize = 1_048_576; // ~12 s of stereo float
-
-/// Very simple linear resampler for interleaved audio.
-pub(crate) fn resample_interleaved(
-    input: &[f32],
-    src_rate: u32,
-    dst_rate: u32,
-    channels: usize,
-) -> Vec<f32> {
-    if src_rate == dst_rate || input.is_empty() {
-        return input.to_vec();
-    }
-
-    let src_frames = input.len() / channels;
-    if src_frames == 0 {
-        return Vec::new();
-    }
-
-    let dst_frames =
-        ((src_frames as f64 * dst_rate as f64 / src_rate as f64).ceil() as usize).max(1);
-    let mut output = Vec::with_capacity(dst_frames * channels);
-
-    for out_frame in 0..dst_frames {
-        let src_pos = out_frame as f64 * src_rate as f64 / dst_rate as f64;
-        let src_idx = src_pos.floor() as usize;
-        let frac = src_pos - src_idx as f64;
-        let next_idx = (src_idx + 1).min(src_frames - 1);
-
-        for ch in 0..channels {
-            let a = input[src_idx * channels + ch];
-            let b = input[next_idx * channels + ch];
-            let val = a as f64 * (1.0 - frac) + b as f64 * frac;
-            output.push(val as f32);
-        }
-    }
-
-    output
-}
 
 /// Spawn the audio output worker thread.
 ///

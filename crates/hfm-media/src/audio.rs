@@ -5,7 +5,7 @@ use hfm_ml::{VocalSepConfig, VocalSepFilter};
 use std::sync::Arc;
 use std::thread::JoinHandle;
 
-pub const SAMPLE_RATE: u32 = 48_000;
+pub const SAMPLE_RATE: u32 = 44_100;
 pub const CHANNELS: u16 = 2;
 pub const CALLBACK_FRAMES: usize = 1024; // samples per channel
 pub const CALLBACK_SAMPLES: usize = CALLBACK_FRAMES * CHANNELS as usize;
@@ -64,4 +64,41 @@ pub fn spawn_vocal_sep_worker(
             }
         })
         .expect("Failed to spawn vocal-sep-worker")
+}
+
+/// Very simple linear resampler for interleaved audio.
+pub fn resample_interleaved(
+    input: &[f32],
+    src_rate: u32,
+    dst_rate: u32,
+    channels: usize,
+) -> Vec<f32> {
+    if src_rate == dst_rate || input.is_empty() {
+        return input.to_vec();
+    }
+
+    let src_frames = input.len() / channels;
+    if src_frames == 0 {
+        return Vec::new();
+    }
+
+    let dst_frames =
+        ((src_frames as f64 * dst_rate as f64 / src_rate as f64).ceil() as usize).max(1);
+    let mut output = Vec::with_capacity(dst_frames * channels);
+
+    for out_frame in 0..dst_frames {
+        let src_pos = out_frame as f64 * src_rate as f64 / dst_rate as f64;
+        let src_idx = src_pos.floor() as usize;
+        let frac = src_pos - src_idx as f64;
+        let next_idx = (src_idx + 1).min(src_frames - 1);
+
+        for ch in 0..channels {
+            let a = input[src_idx * channels + ch];
+            let b = input[next_idx * channels + ch];
+            let val = a as f64 * (1.0 - frac) + b as f64 * frac;
+            output.push(val as f32);
+        }
+    }
+
+    output
 }

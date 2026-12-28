@@ -31,7 +31,3 @@ impl SyncState {
         front_pts as i64 - self.offset.unwrap_or(0)
     }
 }
-
-#[cfg(test)]
-#[path = "tests/pts_offset_test.rs"]
-mod tests;

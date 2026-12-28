@@ -2469,9 +2469,12 @@ dependencies = [
  "loom",
  "oxideav",
  "oxideav-meta",
+ "oxideav-pixfmt",
  "parking_lot 0.13.0",
  "pollster",
  "proptest",
+ "serde",
+ "serde_json",
  "static_assertions",
 ]
 

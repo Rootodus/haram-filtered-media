@@ -11,6 +11,11 @@ anyhow = { workspace = true }
 crossbeam = { workspace = true }
 crossbeam-channel = { workspace = true }
 parking_lot = { workspace = true }
+oxideav = { workspace = true }
+oxideav-meta = { workspace = true }
+oxideav-pixfmt = { workspace = true }
+serde = { workspace = true, features = ["derive"] }
+serde_json = { workspace = true }
 
 [dev-dependencies]
 criterion = { workspace = true }
@@ -21,8 +26,6 @@ loom = { workspace = true }
 pollster = { workspace = true }
 proptest = { workspace = true }
 static_assertions = { workspace = true }
-oxideav = { workspace = true }
-oxideav-meta = { workspace = true }
 
 [[bench]]
 name = "ml_latency"
