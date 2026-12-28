@@ -12,6 +12,7 @@ import { getSettings, isLoopbackServer, type Settings } from "@/utils/storage";
 
 const MAX_CONCURRENT_JOBS = 4;
 const MAX_CACHE_ENTRIES = 2000;
+const MIN_FILTER_DIMENSION = 24;
 
 interface PendingRequest {
   resolve: (reply: ClassifyImageReply) => void;
@@ -165,10 +166,19 @@ async function getImageSocket(settings: Settings): Promise<WebSocket> {
   return socketReadyPromise;
 }
 
-async function prepareImagePayload(
-  url: string,
-  useRawRgba: boolean,
-): Promise<{ format: typeof IMAGE_FORMAT_RGBA | typeof IMAGE_FORMAT_ENCODED; bytes: Uint8Array }> {
+type PreparedImage =
+  | { skip: true }
+  | {
+      skip: false;
+      format: typeof IMAGE_FORMAT_RGBA | typeof IMAGE_FORMAT_ENCODED;
+      bytes: Uint8Array;
+    };
+
+async function prepareImagePayload(url: string, useRawRgba: boolean): Promise<PreparedImage> {
+  if (url.startsWith("data:image/svg+xml")) {
+    return { skip: true };
+  }
+
   const res = await fetch(url, { credentials: "include" });
   if (!res.ok) {
     throw new Error(`HTTP ${res.status} fetching image`);
@@ -178,6 +188,10 @@ async function prepareImagePayload(
   const bitmap = await createImageBitmap(blob);
 
   try {
+    if (bitmap.width < MIN_FILTER_DIMENSION || bitmap.height < MIN_FILTER_DIMENSION) {
+      return { skip: true };
+    }
+
     const canvas = new OffscreenCanvas(TARGET_IMAGE_SIZE, TARGET_IMAGE_SIZE);
     const ctx = canvas.getContext("2d");
     if (!ctx) {
@@ -189,6 +203,7 @@ async function prepareImagePayload(
     if (useRawRgba) {
       const imgData = ctx.getImageData(0, 0, TARGET_IMAGE_SIZE, TARGET_IMAGE_SIZE);
       return {
+        skip: false,
         format: IMAGE_FORMAT_RGBA,
         bytes: new Uint8Array(imgData.data.buffer),
       };
@@ -197,6 +212,7 @@ async function prepareImagePayload(
     const encodedBlob = await canvas.convertToBlob({ type: "image/webp", quality: 0.8 });
     const buf = await encodedBlob.arrayBuffer();
     return {
+      skip: false,
       format: IMAGE_FORMAT_ENCODED,
       bytes: new Uint8Array(buf),
     };
@@ -221,11 +237,22 @@ async function classifyImageUrl(url: string): Promise<ClassifyImageReply> {
       }
 
       const useRawRgba = isLoopbackServer(settings.serverUrl);
-      const { format, bytes } = await prepareImagePayload(url, useRawRgba);
-      const ws = await getImageSocket(settings);
+      const prepared = await prepareImagePayload(url, useRawRgba);
+      if (prepared.skip) {
+        const reply: ClassifyImageReply = { safe: true };
+        cacheResult(url, reply);
+        return reply;
+      }
 
+      const ws = await getImageSocket(settings);
       const reqId = nextReqId++;
-      const frame = buildImageFrame(reqId, format, TARGET_IMAGE_SIZE, TARGET_IMAGE_SIZE, bytes);
+      const frame = buildImageFrame(
+        reqId,
+        prepared.format,
+        TARGET_IMAGE_SIZE,
+        TARGET_IMAGE_SIZE,
+        prepared.bytes,
+      );
 
       const reply = await new Promise<ClassifyImageReply>((resolve) => {
         const timer = setTimeout(() => {
@@ -278,11 +305,10 @@ export default defineBackground(() => {
     }
 
     if (msg.type === "settings_changed") {
-      getSettings().then((updated) => {
-        currentSettings = updated;
-        urlResultCache.clear();
-        closeSocket();
-      });
+      currentSettings = null;
+      urlResultCache.clear();
+      closeSocket();
+      void ensureSettings();
       return false;
     }
 
@@ -295,7 +321,7 @@ export default defineBackground(() => {
 
     if (msg.type === "classify_image") {
       classifyImageUrl(msg.url).then(sendResponse);
-      return true; // Keep message channel open for async sendResponse
+      return true;
     }
 
     return false;
