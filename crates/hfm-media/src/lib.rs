@@ -2,6 +2,7 @@ pub mod audio;
 pub mod coordination;
 pub mod media_messages;
 pub mod media_source;
+pub mod oxide_source;
 pub mod pipeline;
 pub mod pts_offset;
 pub mod ytdlp;
