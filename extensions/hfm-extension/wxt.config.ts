@@ -5,7 +5,7 @@ export default defineConfig({
   manifest: ({ browser }) => ({
     name: "HFM Unified Filter",
     permissions: ["activeTab", "scripting", "storage"],
-    host_permissions: ["http://127.0.0.1:8377/*"],
+    host_permissions: ["<all_urls>"],
 
     ...(browser === "firefox" && {
       browser_specific_settings: {
