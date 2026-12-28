@@ -45,8 +45,8 @@ Goal: Evolve `crates/hfm-text-filter` into `crates/hfm-server` and `extensions/h
 - [x] **Implement `/ws/image` endpoint (`crates/hfm-server/src/ws_image.rs`):**
   - Accept downscaled image payloads (`192×192` RGBA or PNG/WebP bytes + request ID) over WebSocket using a 13-byte binary header `[req_id: u64 LE][format: u8 (0 = Raw RGBA, 1 = WebP/PNG)][width: u16 LE][height: u16 LE]` + payload.
   - Dispatch `PeopleSegFilter::person_coverage_ratio` via `image_tx` to the Vision worker and return JSON `{ id, safe: bool, coverage: f32 }`.
-- [ ] **Evolve `extensions/hfm-text-filter` -> `extensions/hfm-extension` & ship Image Filter UI:**
-  - **Popup (`entrypoints/popup/`):** Master enable toggle, per-site allowlist, configurable `serverUrl` + `authToken` (defaulting to `http://127.0.0.1:8377`, editable for LAN/mobile), `/health` server status indicator, feature toggles (**Images**, **Video**, **Text**) wired to `/models/toggle`, and **"Open Media Player"** button.
+- [x] **Evolve `extensions/hfm-text-filter` -> `extensions/hfm-extension` & ship Image Filter UI:**
+  - **Popup (`entrypoints/popup/`):** Master enable toggle, per-site allowlist, configurable `serverUrl` + `authToken` (defaulting to `http://127.0.0.1:8377`, editable for LAN/mobile), `/health` + `/models/status` server indicator, and feature toggles (**Images**, **Video**, **Text**) wired to `/models/toggle`.
   - **Background WebSocket bridge & CORS-safe fetcher (`entrypoints/background.ts`):** Route `/ws/*` and `/models/*` connections through the background service worker so `https://` pages do not hit Mixed Content blocks when connecting to `ws://` on LAN IPs. Perform `fetch` + `createImageBitmap` + `192×192` `OffscreenCanvas` downscaling inside `background.ts` (using `host_permissions` to include browser session cookies and avoid cross-origin tainted canvas errors), backed by a viewport-prioritized concurrency queue (max 4 in-flight).
   - **Zero-flash image content script (`entrypoints/content.ts`):**
     - Inject CSS immediately at `document_start` on allowlisted sites to blur `<img>` / `background-image` elements by default until verified safe (`[data-hfm-safe="1"]`), preventing flash of unfiltered content.
@@ -68,6 +68,7 @@ Goal: Move media demuxing, `yt-dlp`, and A/V sync into `hfm-media`, stream filte
   - Accept JSON control messages (`load_url`, `load_file_path` / uploaded stream, `play`, `pause`, `seek`, `set_filters` for blackout & vocal isolation).
   - Stream binary frames (`960×540` raw RGBA on loopback or fast JPEG/WebP-encoded frames on LAN to fit Wi-Fi bandwidth + `pts_ns`) and binary audio chunks (`44.1 kHz` stereo `f32` PCM + `pts_ns`) to the connected tab.
 - [ ] **Build extension player tab (`extensions/hfm-extension/entrypoints/player/`):**
+  - Add **"Open Media Player"** button to `entrypoints/popup/` once `player.html` exists.
   - `player.html`: Renders video frames to `<canvas>` (`putImageData` / WebGL2), plays PCM audio via a ring-buffered `AudioWorkletProcessor`, reports played audio frames back to drive `AudioClock`/scrubber sync, and provides HTML/CSS transport controls + `<input type="file">` drag-and-drop for local files.
   - **In-tab telemetry & error drawer (`player.html`):** Include a collapsible stats & log drawer showing live video FPS, ML inference latency / audio hop RTF, active execution backend/model, and streamed server errors so CPU vs. GPU performance can be compared directly in the browser.
   - **Video interception in `content.ts`:**
