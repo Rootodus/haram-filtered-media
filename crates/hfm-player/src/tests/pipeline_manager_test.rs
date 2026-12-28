@@ -18,7 +18,7 @@ fn test_channel_video_source_filters_stale_frames_and_propagates_eos() {
         Box::new(dummy_source),
         None,
         generation.clone(),
-        false,
+        Arc::new(AtomicBool::new(false)),
         playback_state,
     );
     assert_eq!(ctrl.flush_for_seek(), 1);
@@ -85,7 +85,7 @@ fn test_audio_passthrough_discards_stale_chunks() {
         Box::new(dummy_source),
         None,
         generation.clone(),
-        false,
+        Arc::new(AtomicBool::new(false)),
         playback_state,
     );
     assert_eq!(ctrl.flush_for_seek(), 1);

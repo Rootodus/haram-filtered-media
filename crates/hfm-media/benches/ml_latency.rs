@@ -90,7 +90,13 @@ fn bench_zero_ml(c: &mut Criterion) {
     let state = Arc::new(AtomicU8::new(PlaybackState::Playing as u8));
     let source = Box::new(ChannelSource { rx, pts: 0 });
 
-    let mut controller = PipelineController::new(source, None, generation, false, state);
+    let mut controller = PipelineController::new(
+        source,
+        None,
+        generation,
+        std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false)),
+        state,
+    );
     controller.start();
 
     let dummy_frame = vec![128u8; VIDEO_SLOT_SIZE];

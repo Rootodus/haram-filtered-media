@@ -400,13 +400,14 @@ impl PipelineManager {
             generation: self.generation.clone(),
             source_eos: self.source_eos.clone(),
         };
-        let model = if filter_enabled {
+
+        let model: Option<Arc<dyn hfm_media::pipeline::VideoFrameProcessor>> = if filter_enabled {
             let video_model_path = resolve_model_path("human_segmentation_pphumanseg_2023mar.onnx");
             let video_config = self.build_video_config(video_backend);
-            Some(
+            Some(Arc::new(
                 PeopleSegFilter::new(&video_model_path.to_string_lossy(), Some(video_config))
                     .map_err(|e| format!("Failed to load video model: {}", e))?,
-            )
+            ))
         } else {
             None
         };
@@ -415,7 +416,7 @@ impl PipelineManager {
             Box::new(video_source),
             model,
             self.generation.clone(),
-            filter_enabled,
+            Arc::new(AtomicBool::new(filter_enabled)),
             self.state.clone(),
         );
         pipeline.start();

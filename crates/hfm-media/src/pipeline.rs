@@ -59,10 +59,22 @@ enum MlWorkItem {
     Eos { generation: u64 },
 }
 
+/// Abstraction over video frame filtering so `PipelineController` can run
+/// either a local `PeopleSegFilter` or dispatch to a shared `VisionWorker`.
+pub trait VideoFrameProcessor: Send + Sync {
+    fn process_frame(&self, rgba: &mut [u8], width: u32, height: u32) -> anyhow::Result<()>;
+}
+
+impl VideoFrameProcessor for PeopleSegFilter {
+    fn process_frame(&self, rgba: &mut [u8], width: u32, height: u32) -> anyhow::Result<()> {
+        self.filter_frame(rgba, width, height)
+    }
+}
+
 /// The pipeline controller. Owns the state, source, buffer, and ML queue.
 pub struct PipelineController {
     source: Option<Box<dyn FrameSource>>,
-    model: Option<Arc<PeopleSegFilter>>,
+    model: Option<Arc<dyn VideoFrameProcessor>>,
     buffer: Arc<MediaBuffer>,
     slot_pool: Option<Arc<SlotPool<VIDEO_SLOT_SIZE>>>,
     ml_tx: Option<Sender<MlWorkItem>>,
@@ -73,7 +85,7 @@ pub struct PipelineController {
     _controller_handle: Option<thread::JoinHandle<()>>,
     running: Arc<AtomicBool>,
     generation: Arc<SeekGeneration>,
-    filter_enabled: bool,
+    filter_enabled: Arc<AtomicBool>,
     playback_state: Arc<AtomicU8>,
     preview_needed: Arc<AtomicBool>,
 }
@@ -81,9 +93,9 @@ pub struct PipelineController {
 impl PipelineController {
     pub fn new(
         source: Box<dyn FrameSource>,
-        model: Option<PeopleSegFilter>,
+        model: Option<Arc<dyn VideoFrameProcessor>>,
         generation: Arc<SeekGeneration>,
-        filter_enabled: bool,
+        filter_enabled: Arc<AtomicBool>,
         playback_state: Arc<AtomicU8>,
     ) -> Self {
         let pool = Arc::new(SlotPool::<VIDEO_SLOT_SIZE>::new(N_V));
@@ -94,7 +106,7 @@ impl PipelineController {
 
         PipelineController {
             source: Some(source),
-            model: model.map(Arc::new),
+            model: model,
             buffer: buffer.clone(),
             slot_pool: Some(pool),
             ml_tx: Some(ml_tx),
@@ -168,7 +180,7 @@ impl PipelineController {
         let ml_model = model;
         let ml_buffer = buffer.clone();
         let ml_running = running.clone();
-        let filter_enabled = self.filter_enabled;
+        let filter_enabled = self.filter_enabled.clone();
         let ml_handle = std::thread::Builder::new()
             .name("ml-worker".to_string())
             .spawn(move || {
@@ -212,9 +224,9 @@ impl PipelineController {
     fn ml_thread(
         ml_rx: Receiver<MlWorkItem>,
         slot_pool: Arc<SlotPool<VIDEO_SLOT_SIZE>>,
-        model: Option<Arc<PeopleSegFilter>>,
+        model: Option<Arc<dyn VideoFrameProcessor>>,
         buffer: Arc<MediaBuffer>,
-        filter_enabled: bool,
+        filter_enabled: Arc<AtomicBool>,
         running: Arc<AtomicBool>,
     ) {
         while running.load(Ordering::Acquire) {
@@ -229,9 +241,9 @@ impl PipelineController {
                         continue;
                     }
                     slot_pool.with_payload_mut(packed, |payload| {
-                        if filter_enabled
+                        if filter_enabled.load(Ordering::Acquire)
                             && let Some(ref m) = model
-                            && let Err(e) = m.filter_frame(payload, WIDTH, HEIGHT)
+                            && let Err(e) = m.process_frame(payload, WIDTH, HEIGHT)
                         {
                             eprintln!("[ML] filter_frame failed: {e}");
                         }

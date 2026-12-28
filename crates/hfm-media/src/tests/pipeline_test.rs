@@ -62,7 +62,7 @@ fn test_pipeline_pause_seek_preview_and_eos() {
         Box::new(source),
         None,
         generation.clone(),
-        false,
+        Arc::new(AtomicBool::new(false)),
         playback_state.clone(),
     );
     controller.start();
