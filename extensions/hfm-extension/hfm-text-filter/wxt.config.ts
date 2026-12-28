@@ -1,0 +1,21 @@
+import { defineConfig } from "wxt";
+
+export default defineConfig({
+  manifestVersion: 3,
+  manifest: ({ browser }) => ({
+    name: "HFM Text Filter",
+    permissions: ["activeTab", "scripting", "storage"],
+    host_permissions: ["http://127.0.0.1:8377/*"],
+
+    ...(browser === "firefox" && {
+      browser_specific_settings: {
+        gecko: {
+          id: "{fdc322b7-d96a-4ed7-8bff-ff4846a64c1b}",
+          data_collection_permissions: {
+            required: ["none"],
+          },
+        },
+      },
+    }),
+  }),
+});
