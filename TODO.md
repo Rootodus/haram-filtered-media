@@ -89,7 +89,7 @@ Goal: Replace the placeholder detox model with a permissively licensed model cap
 
 ---
 
-## 5. Performance, Memory & Packaging (`xtask`)
+## 5. Performance, Memory, Packaging & Misc (`xtask`)
 - [ ] **Verify OpenVINO graph optimization level (`crates/hfm-ml/src/config.rs`):**
   - Benchmark `GraphOptimizationLevel::Disable` vs. `GraphOptimizationLevel::Level1` for `ExecutionProvider::OpenVINO` (per OpenVINO recommendations) and update `default_optimization_level()` if latency or cold-start improves.
 - [ ] **Profile heap & RSS memory (~2+ GB):** Run `heaptrack` or `DHAT` on `hfm-server` (comparing idle daemon vs. Vision-only vs. Vision+Audio active) to identify what holds ~2+ GB RSS (OpenVINO compiled GPU contexts, `SlotPool`/`MediaBuffer` capacities, or `oxideav` buffers).
@@ -102,3 +102,4 @@ Goal: Replace the placeholder detox model with a permissively licensed model cap
   - Host `dttnet_vocals.onnx` at a direct download URL so `xtask` fetches and caches it automatically on clean machines/CI without requiring a manual Python export first.
   - Note: If Apple `ld` hits symbol errors on `hfm-server` under `[profile.final-release]` (`lto = "fat"`), override `CARGO_PROFILE_FINAL_RELEASE_LTO=thin` on macOS.
 - [ ] **Debug ergonomics:** Enable `parking_lot` background deadlock detector in debug builds.
+- [ ] **Optional selective person blackout for webpage images (`/ws/image` + `content.ts`):** When `safe == false`, optionally return the `192×192` 1-bit segmentation mask (`4,608` bytes, avoiding full-res image round-trip bandwidth and `srcset` breakage) and composite a blackout mask overlay onto the native-resolution `<img>` in `content.ts`.
