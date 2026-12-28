@@ -2,9 +2,7 @@ import "./style.css";
 import { getSettings, saveSettings } from "@/utils/storage";
 
 document.addEventListener("DOMContentLoaded", async () => {
-  const globalToggle = document.getElementById(
-    "global-toggle",
-  ) as HTMLInputElement;
+  const globalToggle = document.getElementById("global-toggle") as HTMLInputElement;
   const siteToggle = document.getElementById("site-toggle") as HTMLInputElement;
   const domainLabel = document.getElementById("current-domain")!;
   const statusBadge = document.getElementById("server-status")!;
@@ -75,9 +73,7 @@ document.addEventListener("DOMContentLoaded", async () => {
         settings.allowlist.push(currentDomain);
       }
     } else {
-      settings.allowlist = settings.allowlist.filter(
-        (d) => d !== currentDomain,
-      );
+      settings.allowlist = settings.allowlist.filter((d) => d !== currentDomain);
     }
 
     await saveSettings(settings);
