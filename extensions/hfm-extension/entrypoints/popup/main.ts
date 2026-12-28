@@ -1,32 +1,97 @@
 import "./style.css";
+import type { ExtensionRequest, ModelKind } from "@/utils/protocol";
 import { getSettings, saveSettings } from "@/utils/storage";
 
-document.addEventListener("DOMContentLoaded", async () => {
-  const globalToggle = document.getElementById("global-toggle") as HTMLInputElement;
-  const siteToggle = document.getElementById("site-toggle") as HTMLInputElement;
-  const domainLabel = document.getElementById("current-domain")!;
-  const statusBadge = document.getElementById("server-status")!;
-  const statusText = document.getElementById("status-text")!;
+function requireElement<T extends HTMLElement>(id: string): T {
+  const el = document.getElementById(id);
+  if (!el) {
+    throw new Error(`Missing required popup element #${id}`);
+  }
+  return el as T;
+}
 
-  // 1. Check Server Status (ping the Rust /health endpoint)
-  async function checkServerStatus() {
+document.addEventListener("DOMContentLoaded", async () => {
+  const globalToggle = requireElement<HTMLInputElement>("global-toggle");
+  const siteToggle = requireElement<HTMLInputElement>("site-toggle");
+  const featImageToggle = requireElement<HTMLInputElement>("feat-image");
+  const featVideoToggle = requireElement<HTMLInputElement>("feat-video");
+  const featTextToggle = requireElement<HTMLInputElement>("feat-text");
+
+  const domainLabel = requireElement<HTMLElement>("current-domain");
+  const statusBadge = requireElement<HTMLElement>("server-status");
+  const statusText = requireElement<HTMLElement>("status-text");
+
+  const permissionBanner = requireElement<HTMLElement>("permission-banner");
+  const grantPermissionBtn = requireElement<HTMLButtonElement>("grant-permission-btn");
+
+  const serverUrlInput = requireElement<HTMLInputElement>("server-url");
+  const authTokenInput = requireElement<HTMLInputElement>("auth-token");
+  const saveConnectionBtn = requireElement<HTMLButtonElement>("save-connection-btn");
+
+  // 1. Check Firefox/Chrome <all_urls> host permission status
+  async function refreshPermissionBanner(): Promise<void> {
     try {
-      const res = await fetch("http://127.0.0.1:8377/health", {
-        signal: AbortSignal.timeout(1000),
-      });
-      if (res.ok) {
-        statusBadge.classList.replace("offline", "online");
-        statusText.textContent = "Server running";
+      const granted = await browser.permissions.contains({ origins: ["<all_urls>"] });
+      permissionBanner.classList.toggle("hidden", granted);
+    } catch {
+      permissionBanner.classList.add("hidden");
+    }
+  }
+
+  grantPermissionBtn.addEventListener("click", async () => {
+    try {
+      const granted = await browser.permissions.request({ origins: ["<all_urls>"] });
+      permissionBanner.classList.toggle("hidden", granted);
+    } catch {
+      // User dismissed prompt
+    }
+  });
+
+  // 2. Check Server Status (/health + authenticated /models/status)
+  async function checkServerStatus(serverUrl: string, authToken: string): Promise<void> {
+    try {
+      const healthUrl = new URL("/health", serverUrl).toString();
+      const healthRes = await fetch(healthUrl, { signal: AbortSignal.timeout(1500) });
+      if (!healthRes.ok) {
+        throw new Error("Health check failed");
+      }
+
+      if (!authToken) {
+        statusBadge.classList.remove("online");
+        statusBadge.classList.add("offline");
+        statusText.textContent = "Token needed";
         return;
       }
-    } catch (e) {
-      // Ignored, we just fall back to offline state
+
+      const statusUrl = new URL("/models/status", serverUrl).toString();
+      const authRes = await fetch(statusUrl, {
+        headers: { Authorization: `Bearer ${authToken}` },
+        signal: AbortSignal.timeout(1500),
+      });
+
+      if (authRes.status === 401) {
+        statusBadge.classList.remove("online");
+        statusBadge.classList.add("offline");
+        statusText.textContent = "Invalid token";
+        return;
+      }
+
+      if (authRes.ok) {
+        statusBadge.classList.remove("offline");
+        statusBadge.classList.add("online");
+        statusText.textContent = "Connected";
+        return;
+      }
+    } catch {
+      // Server unreachable
     }
-    statusBadge.classList.replace("online", "offline");
+
+    statusBadge.classList.remove("online");
+    statusBadge.classList.add("offline");
     statusText.textContent = "Server offline";
   }
 
-  // 2. Load current tab URL and settings
+  // 3. Load current tab URL and stored settings
   const [tab] = await browser.tabs.query({ active: true, currentWindow: true });
   let currentDomain = "";
 
@@ -34,7 +99,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     try {
       currentDomain = new URL(tab.url).hostname;
       domainLabel.textContent = currentDomain;
-    } catch (e) {
+    } catch {
       domainLabel.textContent = "Invalid URL";
     }
   } else {
@@ -45,24 +110,35 @@ document.addEventListener("DOMContentLoaded", async () => {
   const settings = await getSettings();
 
   globalToggle.checked = settings.globalEnabled;
+  featImageToggle.checked = settings.features.image;
+  featVideoToggle.checked = settings.features.video;
+  featTextToggle.checked = settings.features.text;
+  serverUrlInput.value = settings.serverUrl;
+  authTokenInput.value = settings.authToken;
 
   if (currentDomain) {
     siteToggle.checked = settings.allowlist.includes(currentDomain);
   }
-
   if (!settings.globalEnabled) {
     siteToggle.disabled = true;
   }
 
-  // 3. Event Listeners
+  function notifySettingsChanged(): void {
+    const msg: ExtensionRequest = { type: "settings_changed" };
+    void browser.runtime.sendMessage(msg);
+  }
+
+  function notifyToggleModel(model: ModelKind, enabled: boolean): void {
+    const msg: ExtensionRequest = { type: "toggle_model", model, enabled };
+    void browser.runtime.sendMessage(msg);
+  }
+
+  // 4. Event Listeners
   globalToggle.addEventListener("change", async () => {
     settings.globalEnabled = globalToggle.checked;
     await saveSettings(settings);
-
-    siteToggle.disabled = !globalToggle.checked;
-
-    // Notify background to reload content scripts if needed
-    browser.runtime.sendMessage({ action: "settings_changed" });
+    siteToggle.disabled = !globalToggle.checked || !currentDomain;
+    notifySettingsChanged();
   });
 
   siteToggle.addEventListener("change", async () => {
@@ -77,9 +153,39 @@ document.addEventListener("DOMContentLoaded", async () => {
     }
 
     await saveSettings(settings);
-    browser.runtime.sendMessage({ action: "settings_changed" });
+    notifySettingsChanged();
   });
 
-  // Run server check
-  checkServerStatus();
+  featImageToggle.addEventListener("change", async () => {
+    settings.features.image = featImageToggle.checked;
+    await saveSettings(settings);
+    notifySettingsChanged();
+    notifyToggleModel("vision", featImageToggle.checked);
+  });
+
+  featVideoToggle.addEventListener("change", async () => {
+    settings.features.video = featVideoToggle.checked;
+    await saveSettings(settings);
+    notifySettingsChanged();
+    notifyToggleModel("audio", featVideoToggle.checked);
+  });
+
+  featTextToggle.addEventListener("change", async () => {
+    settings.features.text = featTextToggle.checked;
+    await saveSettings(settings);
+    notifySettingsChanged();
+    notifyToggleModel("text", featTextToggle.checked);
+  });
+
+  saveConnectionBtn.addEventListener("click", async () => {
+    const rawUrl = serverUrlInput.value.trim() || "http://127.0.0.1:8377";
+    settings.serverUrl = rawUrl;
+    settings.authToken = authTokenInput.value.trim();
+    await saveSettings(settings);
+    notifySettingsChanged();
+    await checkServerStatus(settings.serverUrl, settings.authToken);
+  });
+
+  await refreshPermissionBanner();
+  await checkServerStatus(settings.serverUrl, settings.authToken);
 });

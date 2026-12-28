@@ -3,46 +3,108 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>HFM Text Filter</title>
-    <meta name="manifest.type" content="browser_action" />
+    <title>HFM Unified Filter</title>
   </head>
   <body>
     <div class="container">
       <header>
-        <h1>HFM Text Filter</h1>
+        <h1>HFM Filter</h1>
         <div id="server-status" class="status-badge offline">
           <span class="dot"></span>
-          <span id="status-text">Checking server...</span>
+          <span id="status-text">Checking...</span>
         </div>
       </header>
 
-      <main>
-        <div class="setting-group">
-          <div class="setting-row">
-            <label for="global-toggle">Enable Extension</label>
-            <label class="switch">
-              <input type="checkbox" id="global-toggle" />
-              <span class="slider"></span>
-            </label>
-          </div>
-        </div>
+      <div id="permission-banner" class="banner hidden">
+        <span>Website access is required to filter images.</span>
+        <button id="grant-permission-btn" type="button" class="btn-primary">Grant Access</button>
+      </div>
 
-        <hr />
-
-        <div class="setting-group">
-          <div class="setting-row">
-            <div class="site-info">
-              <label for="site-toggle">Enable on this site</label>
-              <span id="current-domain" class="domain-name">loading...</span>
-            </div>
-            <label class="switch">
-              <input type="checkbox" id="site-toggle" />
-              <span class="slider"></span>
-            </label>
-          </div>
+      <div class="setting-group">
+        <div class="setting-row">
+          <label for="global-toggle">Master Protection</label>
+          <label class="switch">
+            <input type="checkbox" id="global-toggle" />
+            <span class="slider"></span>
+          </label>
         </div>
-      </main>
+      </div>
+
+      <div class="setting-group">
+        <div class="setting-row">
+          <div class="site-info">
+            <label for="site-toggle">Filter This Site</label>
+            <span id="current-domain" class="domain-name">Loading...</span>
+          </div>
+          <label class="switch">
+            <input type="checkbox" id="site-toggle" />
+            <span class="slider"></span>
+          </label>
+        </div>
+      </div>
+
+      <hr />
+
+      <div class="section-title">Active Filters</div>
+
+      <div class="setting-group">
+        <div class="setting-row">
+          <label for="feat-image">Images (Vision)</label>
+          <label class="switch">
+            <input type="checkbox" id="feat-image" />
+            <span class="slider"></span>
+          </label>
+        </div>
+      </div>
+
+      <div class="setting-group">
+        <div class="setting-row">
+          <label for="feat-video">Video &amp; Audio</label>
+          <label class="switch">
+            <input type="checkbox" id="feat-video" />
+            <span class="slider"></span>
+          </label>
+        </div>
+      </div>
+
+      <div class="setting-group">
+        <div class="setting-row">
+          <label for="feat-text">Text (Detox)</label>
+          <label class="switch">
+            <input type="checkbox" id="feat-text" />
+            <span class="slider"></span>
+          </label>
+        </div>
+      </div>
+
+      <hr />
+
+      <details class="connection-details">
+        <summary>Server Connection</summary>
+        <div class="field-group">
+          <label for="server-url">Server URL</label>
+          <input
+            type="url"
+            id="server-url"
+            placeholder="http://127.0.0.1:8377"
+            spellcheck="false"
+          />
+        </div>
+        <div class="field-group">
+          <label for="auth-token">Auth Token</label>
+          <input
+            type="password"
+            id="auth-token"
+            placeholder="Paste token from hfm-server"
+            spellcheck="false"
+          />
+        </div>
+        <button id="save-connection-btn" type="button" class="btn-secondary">
+          Save &amp; Reconnect
+        </button>
+      </details>
     </div>
+
     <script type="module" src="./main.ts"></script>
   </body>
 </html>

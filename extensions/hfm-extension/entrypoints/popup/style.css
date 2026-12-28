@@ -7,8 +7,8 @@
 
 body {
   margin: 0;
-  width: 320px;
-  min-height: 200px;
+  width: 340px;
+  min-height: 240px;
 }
 
 .container {
@@ -19,12 +19,21 @@ header {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  margin-bottom: 20px;
+  margin-bottom: 16px;
 }
 
 h1 {
   font-size: 1.1em;
   margin: 0;
+}
+
+.section-title {
+  font-size: 0.75em;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: #aaa;
+  margin-bottom: 8px;
 }
 
 .status-badge {
@@ -47,12 +56,30 @@ h1 {
 .status-badge.online .dot {
   background: #4caf50;
 }
+
 .status-badge.offline .dot {
   background: #f44336;
 }
 
+.banner {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  margin-bottom: 12px;
+  border-radius: 8px;
+  background: #3a2a18;
+  border: 1px solid #ff9800;
+  font-size: 0.8em;
+}
+
+.banner.hidden {
+  display: none;
+}
+
 .setting-group {
-  margin: 12px 0;
+  margin: 10px 0;
 }
 
 .setting-row {
@@ -75,7 +102,58 @@ h1 {
 hr {
   border: 0;
   border-top: 1px solid #333;
-  margin: 16px 0;
+  margin: 14px 0;
+}
+
+.connection-details summary {
+  cursor: pointer;
+  font-size: 0.85em;
+  color: #ccc;
+  user-select: none;
+}
+
+.field-group {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 10px;
+}
+
+.field-group label {
+  font-size: 0.75em;
+  color: #aaa;
+}
+
+.field-group input {
+  padding: 6px 8px;
+  border-radius: 6px;
+  border: 1px solid #444;
+  background: #1b1b1b;
+  color: inherit;
+  font-size: 0.85em;
+}
+
+.btn-primary,
+.btn-secondary {
+  border: none;
+  border-radius: 6px;
+  padding: 6px 10px;
+  font-size: 0.8em;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.btn-primary {
+  background: #ff9800;
+  color: #111;
+  font-weight: 600;
+}
+
+.btn-secondary {
+  margin-top: 10px;
+  width: 100%;
+  background: #3a3f7a;
+  color: #fff;
 }
 
 /* Toggle Switch Styling */
@@ -100,7 +178,7 @@ hr {
   right: 0;
   bottom: 0;
   background-color: #444;
-  transition: 0.4s;
+  transition: 0.3s;
   border-radius: 20px;
 }
 
@@ -112,7 +190,7 @@ hr {
   left: 2px;
   bottom: 2px;
   background-color: white;
-  transition: 0.4s;
+  transition: 0.3s;
   border-radius: 50%;
 }
 
