@@ -44,8 +44,12 @@ h1 {
   background: #888;
 }
 
-.status-badge.online .dot { background: #4caf50; }
-.status-badge.offline .dot { background: #f44336; }
+.status-badge.online .dot {
+  background: #4caf50;
+}
+.status-badge.offline .dot {
+  background: #f44336;
+}
 
 .setting-group {
   margin: 12px 0;
@@ -96,7 +100,7 @@ hr {
   right: 0;
   bottom: 0;
   background-color: #444;
-  transition: .4s;
+  transition: 0.4s;
   border-radius: 20px;
 }
 
@@ -108,7 +112,7 @@ hr {
   left: 2px;
   bottom: 2px;
   background-color: white;
-  transition: .4s;
+  transition: 0.4s;
   border-radius: 50%;
 }
 

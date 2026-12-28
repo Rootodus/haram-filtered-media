@@ -9,12 +9,12 @@ const DEFAULT_SETTINGS: Settings = {
 };
 
 export async function getSettings(): Promise<Settings> {
-  const data = await browser.storage.local.get('settings');
+  const data = await browser.storage.local.get("settings");
   const saved = data.settings as Partial<Settings> | undefined;
-  
-  return { 
-    ...DEFAULT_SETTINGS, 
-    ...saved 
+
+  return {
+    ...DEFAULT_SETTINGS,
+    ...saved,
   };
 }
 
