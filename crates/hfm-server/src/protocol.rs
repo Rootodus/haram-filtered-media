@@ -112,3 +112,107 @@ pub struct ModelToggleRequest {
     pub model: ModelKind,
     pub enabled: bool,
 }
+
+// ============================================================================
+// `/ws/media` Wire Protocol
+// ============================================================================
+
+/// 18-byte binary header for `/ws/media` server -> client media packets:
+/// `[stream: u8 (0=video, 1=audio)][format: u8][pts_ns: u64 LE (2..10)][generation: u64 LE (10..18)]`
+pub const MEDIA_HEADER_LEN: usize = 18;
+
+pub const MEDIA_STREAM_VIDEO: u8 = 0;
+pub const MEDIA_STREAM_AUDIO: u8 = 1;
+
+/// Video formats: 0 = raw RGBA (`960x540x4`), 1 = JPEG/WebP encoded bytes.
+pub const MEDIA_VIDEO_FORMAT_RGBA: u8 = 0;
+pub const MEDIA_VIDEO_FORMAT_ENCODED: u8 = 1;
+
+/// Audio format: 0 = interleaved stereo `f32` LE PCM at 44.1 kHz.
+pub const MEDIA_AUDIO_FORMAT_F32LE: u8 = 0;
+
+/// Pack an 18-byte binary media header + payload (`video` or `audio` chunk).
+pub fn build_media_packet(
+    stream: u8,
+    format: u8,
+    pts_ns: u64,
+    generation: u64,
+    payload: &[u8],
+) -> Vec<u8> {
+    let mut out = Vec::with_capacity(MEDIA_HEADER_LEN + payload.len());
+    out.push(stream);
+    out.push(format);
+    out.extend_from_slice(&pts_ns.to_le_bytes());
+    out.extend_from_slice(&generation.to_le_bytes());
+    out.extend_from_slice(payload);
+    out
+}
+
+/// Client -> Server JSON control messages over `/ws/media`.
+#[derive(Debug, Deserialize)]
+#[serde(tag = "type", rename_all = "snake_case")]
+pub enum MediaClientMsg {
+    LoadUrl {
+        url: String,
+        #[serde(default)]
+        prefer_h264: Option<bool>,
+        #[serde(default)]
+        vision: Option<bool>,
+        #[serde(default)]
+        audio: Option<bool>,
+    },
+    LoadBrowserFile {
+        name: String,
+        size: u64,
+        #[serde(default)]
+        vision: Option<bool>,
+        #[serde(default)]
+        audio: Option<bool>,
+    },
+    /// Response from browser to a `read_range` request (base64 payload).
+    FileRangeData {
+        req_id: u64,
+        data_b64: String,
+        #[serde(default)]
+        error: Option<String>,
+    },
+    Play,
+    Pause,
+    Seek {
+        delta_ns: i64,
+    },
+    SetFilters {
+        #[serde(default)]
+        vision: Option<bool>,
+        #[serde(default)]
+        audio: Option<bool>,
+    },
+    AudioProgress {
+        frames: usize,
+    },
+}
+
+/// Server -> Client JSON status/event messages over `/ws/media`.
+#[derive(Debug, Serialize)]
+#[serde(tag = "type", rename_all = "snake_case")]
+pub enum MediaServerMsg {
+    Loaded {
+        title: String,
+        duration_ns: u64,
+        has_audio: bool,
+    },
+    State {
+        state: String,
+        buffering: bool,
+        position_ns: u64,
+    },
+    ReadRange {
+        req_id: u64,
+        offset: u64,
+        length: usize,
+    },
+    Eos,
+    Error {
+        message: String,
+    },
+}

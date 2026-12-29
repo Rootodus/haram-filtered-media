@@ -8,7 +8,7 @@ use crossbeam_channel::{Receiver, bounded};
 use eframe::egui::{self, CentralPanel, ScrollArea, Ui};
 use tokio::sync::oneshot;
 
-use hfm_server::auth::{generate_token, write_discovery_file};
+use hfm_server::auth::{load_or_generate_token, write_discovery_file};
 use hfm_server::server::run_server;
 use hfm_server::state::ServerState;
 
@@ -42,7 +42,7 @@ struct ServerApp {
 
 impl ServerApp {
     fn new(lan_mode: bool) -> Self {
-        let token = generate_token();
+        let token = load_or_generate_token();
         let state = ServerState::new(token);
         Self {
             ui_state: UiServerState::Stopped,
@@ -298,7 +298,7 @@ fn detect_lan_ip() -> Option<IpAddr> {
 }
 
 fn run_daemon(lan_mode: bool, port: u16) {
-    let token = generate_token();
+    let token = load_or_generate_token();
     let state = ServerState::new(token.clone());
     let bind_ip = if lan_mode { "0.0.0.0" } else { "127.0.0.1" };
     let addr = format!("{bind_ip}:{port}");

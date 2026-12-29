@@ -59,9 +59,12 @@ pub async fn run_server(
         .map_err(|e| format!("Invalid listener: {e}"))?;
     state.push_log(format!("Listening on http://{addr}"));
 
-    axum::serve(listener, build_router(state))
-        .await
-        .map_err(|e| format!("Server error: {e}"))
+    axum::serve(
+        listener,
+        build_router(state).into_make_service_with_connect_info::<std::net::SocketAddr>(),
+    )
+    .await
+    .map_err(|e| format!("Server error: {e}"))
 }
 
 async fn models_status_handler(

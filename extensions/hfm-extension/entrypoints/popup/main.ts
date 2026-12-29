@@ -1,6 +1,6 @@
 import "./style.css";
 import type { ExtensionRequest, ModelKind } from "@/utils/protocol";
-import { getSettings, saveSettings } from "@/utils/storage";
+import { getSettings, isLoopbackServer, saveSettings } from "@/utils/storage";
 
 function requireElement<T extends HTMLElement>(id: string): T {
   const el = document.getElementById(id);
@@ -56,7 +56,7 @@ document.addEventListener("DOMContentLoaded", async () => {
         throw new Error("Health check failed");
       }
 
-      if (!authToken) {
+      if (!authToken && !isLoopbackServer(serverUrl)) {
         statusBadge.classList.remove("online");
         statusBadge.classList.add("offline");
         statusText.textContent = "Token needed";
@@ -64,8 +64,12 @@ document.addEventListener("DOMContentLoaded", async () => {
       }
 
       const statusUrl = new URL("/models/status", serverUrl).toString();
+      const headers: Record<string, string> = {};
+      if (authToken) {
+        headers["Authorization"] = `Bearer ${authToken}`;
+      }
       const authRes = await fetch(statusUrl, {
-        headers: { Authorization: `Bearer ${authToken}` },
+        headers,
         signal: AbortSignal.timeout(1500),
       });
 
