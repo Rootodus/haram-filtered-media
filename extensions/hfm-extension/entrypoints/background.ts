@@ -319,6 +319,15 @@ export default defineBackground(() => {
       return false;
     }
 
+    if (msg.type === "open_player") {
+      const playerUrl = new URL(browser.runtime.getURL("/player.html"));
+      if (msg.url) {
+        playerUrl.searchParams.set("url", msg.url);
+      }
+      void browser.tabs.create({ url: playerUrl.toString() });
+      return false;
+    }
+
     if (msg.type === "classify_image") {
       classifyImageUrl(msg.url).then(sendResponse);
       return true;

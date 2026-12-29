@@ -22,7 +22,8 @@ export interface ModelsStatusResponse {
 export type ExtensionRequest =
   | { type: "classify_image"; url: string }
   | { type: "settings_changed" }
-  | { type: "toggle_model"; model: ModelKind; enabled: boolean };
+  | { type: "toggle_model"; model: ModelKind; enabled: boolean }
+  | { type: "open_player"; url: string };
 
 export interface ClassifyImageReply {
   safe: boolean;

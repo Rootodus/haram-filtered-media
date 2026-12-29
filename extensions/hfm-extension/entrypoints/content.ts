@@ -52,6 +52,76 @@ function extractImageUrl(el: HTMLElement): string | null {
   return null;
 }
 
+const BADGE_CLASS = "hfm-video-filter-badge";
+
+function openFilteredPlayer(targetUrl: string): void {
+  const msg: ExtensionRequest = { type: "open_player", url: targetUrl };
+  void browser.runtime.sendMessage(msg);
+}
+
+function isYoutubeWatchOrShorts(loc: Location): boolean {
+  const host = loc.hostname.replace(/^www\./, "");
+  if (host !== "youtube.com" && host !== "https://youtube.com") return false;
+  return loc.pathname === "/watch" || loc.pathname.startsWith("/shorts/");
+}
+
+function pauseAllVideos(): void {
+  for (const video of document.querySelectorAll("video")) {
+    if (!video.paused) {
+      video.pause();
+    }
+  }
+}
+
+function attachVideoBadge(video: HTMLVideoElement): void {
+  if (video.dataset.hfmVideoHooked === "1") return;
+  if (video.closest("ytd-video-preview")) return; // Ignore YouTube hover previews
+  video.dataset.hfmVideoHooked = "1";
+
+  const badge = document.createElement("button");
+  badge.type = "button";
+  badge.className = BADGE_CLASS;
+  badge.textContent = "Filter Video (HFM)";
+  Object.assign(badge.style, {
+    position: "absolute",
+    top: "10px",
+    right: "10px",
+    zIndex: "2147483646",
+    padding: "6px 10px",
+    borderRadius: "6px",
+    border: "1px solid #646cff",
+    background: "rgba(22, 24, 33, 0.92)",
+    color: "#fff",
+    fontSize: "12px",
+    fontWeight: "600",
+    cursor: "pointer",
+  });
+
+  badge.addEventListener("click", (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    video.pause();
+    openFilteredPlayer(window.location.href);
+  });
+
+  const parent = video.parentElement;
+  if (parent) {
+    if (getComputedStyle(parent).position === "static") {
+      parent.style.position = "relative";
+    }
+    parent.appendChild(badge);
+  }
+}
+
+function removeAllVideoBadges(): void {
+  for (const badge of document.querySelectorAll(`.${BADGE_CLASS}`)) {
+    badge.remove();
+  }
+  for (const video of document.querySelectorAll<HTMLVideoElement>("video[data-hfm-video-hooked]")) {
+    delete video.dataset.hfmVideoHooked;
+  }
+}
+
 export default defineContentScript({
   matches: ["<all_urls>"],
   runAt: "document_start",
@@ -187,13 +257,90 @@ export default defineContentScript({
       mutationObserver = null;
     }
 
+    let videoActive = false;
+    let videoObserver: MutationObserver | null = null;
+    let lastInterceptedHref = "";
+
+    function handleYoutubeRoute(): void {
+      if (!videoActive || !isYoutubeWatchOrShorts(window.location)) return;
+      if (lastInterceptedHref === window.location.href) return;
+      lastInterceptedHref = window.location.href;
+      pauseAllVideos();
+      openFilteredPlayer(window.location.href);
+    }
+
+    function onVideoPlayCapture(event: Event): void {
+      if (!videoActive) return;
+      const target = event.target;
+      if (!(target instanceof HTMLVideoElement)) return;
+      if (target.closest("ytd-video-preview")) return;
+
+      if (isYoutubeWatchOrShorts(window.location)) {
+        target.pause();
+        if (lastInterceptedHref !== window.location.href) {
+          lastInterceptedHref = window.location.href;
+          openFilteredPlayer(window.location.href);
+        }
+      } else {
+        attachVideoBadge(target);
+      }
+    }
+
+    function startVideoFiltering(): void {
+      if (videoActive) return;
+      videoActive = true;
+
+      document.addEventListener("yt-navigate-finish", handleYoutubeRoute);
+      document.addEventListener("play", onVideoPlayCapture, true);
+
+      for (const v of document.querySelectorAll("video")) {
+        attachVideoBadge(v);
+      }
+
+      videoObserver = new MutationObserver((mutations) => {
+        for (const m of mutations) {
+          for (const node of m.addedNodes) {
+            if (!(node instanceof HTMLElement)) continue;
+            if (node instanceof HTMLVideoElement) {
+              attachVideoBadge(node);
+            }
+            for (const v of node.querySelectorAll("video")) {
+              attachVideoBadge(v);
+            }
+          }
+        }
+      });
+
+      const target = document.body ?? document.documentElement;
+      if (target) {
+        videoObserver.observe(target, { childList: true, subtree: true });
+      }
+
+      handleYoutubeRoute();
+    }
+
+    function stopVideoFiltering(): void {
+      videoActive = false;
+      lastInterceptedHref = "";
+      document.removeEventListener("yt-navigate-finish", handleYoutubeRoute);
+      document.removeEventListener("play", onVideoPlayCapture, true);
+      videoObserver?.disconnect();
+      videoObserver = null;
+      removeAllVideoBadges();
+    }
+
     function applySettings(settings: Settings): void {
-      const shouldFilter =
-        settings.features.image && isHostAllowed(settings, window.location.hostname);
-      if (shouldFilter) {
+      const allowed = isHostAllowed(settings, window.location.hostname);
+      if (allowed && settings.features.image) {
         startFiltering();
       } else {
         stopFiltering();
+      }
+
+      if (allowed && settings.features.video) {
+        startVideoFiltering();
+      } else {
+        stopVideoFiltering();
       }
     }
 
