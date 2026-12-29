@@ -67,7 +67,9 @@ fn spawn_media_pump(
     generation: Arc<SeekGeneration>,
     state: Arc<AtomicU8>,
     running: Arc<AtomicBool>,
+    source_video_eos: Arc<AtomicBool>,
     source_audio_eos: Arc<AtomicBool>,
+    preview_needed: Arc<AtomicBool>,
 ) -> JoinHandle<()> {
     thread::Builder::new()
         .name("media-pump".to_string())
@@ -77,12 +79,20 @@ fn spawn_media_pump(
                     match cmd {
                         SourceCommand::Seek(delta) => {
                             let _ = source.seek(delta.to_i64());
+                            source_video_eos.store(false, Ordering::Release);
+                            if state.load(Ordering::Acquire) == PlaybackState::Paused as u8 {
+                                preview_needed.store(true, Ordering::Release);
+                            }
                         }
                         SourceCommand::Stop => return,
                     }
                 }
 
-                if state.load(Ordering::Acquire) != PlaybackState::Playing as u8 {
+                let is_playing = state.load(Ordering::Acquire) == PlaybackState::Playing as u8;
+                let want_preview = !is_playing && preview_needed.load(Ordering::Acquire);
+
+                // Rule 3 & 5 (SEMANTICS.md): stop pulling when paused unless a seek preview is requested.
+                if !is_playing && !want_preview {
                     thread::sleep(Duration::from_millis(5));
                     continue;
                 }
@@ -100,10 +110,13 @@ fn spawn_media_pump(
                         if video_tx.send(msg).is_err() {
                             break;
                         }
+                        if want_preview {
+                            preview_needed.store(false, Ordering::Release);
+                        }
                     }
                 }
 
-                if !audio_tx.is_full() {
+                if is_playing && !audio_tx.is_full() {
                     let pull_gen = generation.current();
                     if let Some((samples, pts_ns)) = source.pull_audio_frame()
                         && generation.current() == pull_gen
@@ -119,6 +132,7 @@ fn spawn_media_pump(
                     }
                 }
 
+                source_video_eos.store(source.is_video_eos(), Ordering::Release);
                 source_audio_eos.store(source.is_audio_eos(), Ordering::Release);
                 if source.is_video_eos() && source.is_audio_eos() {
                     thread::sleep(Duration::from_millis(10));
@@ -175,10 +189,11 @@ impl MediaSession {
         let buffering = Arc::new(BufferingFlag::new(true));
         let state = Arc::new(AtomicU8::new(PlaybackState::Playing.into()));
         let pump_running = Arc::new(AtomicBool::new(true));
-        let source_audio_eos = Arc::new(AtomicBool::new(!has_audio));
-
         let video_filter_enabled = Arc::new(AtomicBool::new(cfg.video_filter_enabled));
         let audio_filter_enabled = Arc::new(AtomicBool::new(cfg.audio_filter_enabled));
+        let source_video_eos = Arc::new(AtomicBool::new(false));
+        let source_audio_eos = Arc::new(AtomicBool::new(!has_audio));
+        let preview_needed = Arc::new(AtomicBool::new(false));
 
         let (video_tx, video_rx) = bounded(4);
         let (raw_audio_tx, raw_audio_rx) = bounded(128);
@@ -192,13 +207,15 @@ impl MediaSession {
             generation.clone(),
             state.clone(),
             pump_running.clone(),
+            source_video_eos.clone(),
             source_audio_eos.clone(),
+            preview_needed.clone(),
         );
 
         let video_source = ChannelVideoSource {
             rx: video_rx,
             generation: generation.clone(),
-            source_eos: source_audio_eos.clone(),
+            source_eos: source_video_eos,
         };
 
         let mut pipeline = PipelineController::new(
@@ -364,9 +381,12 @@ impl MediaSession {
     }
 
     /// Return the next processed video frame if it is due according to A/V sync rules.
-    /// Holds early frames (`adjusted_pts > clock + 50ms`) and presents due/late frames immediately.
     pub fn poll_video_frame(&mut self) -> Option<VideoFrame> {
         let front_pts = self.pipeline.as_ref()?.peek_video_pts()?;
+        if self.playback_state() == PlaybackState::Paused {
+            return self.pipeline.as_mut()?.pop_processed_frame();
+        }
+
         let clock_ns = self.current_clock_ns();
         let adjusted_pts = self.sync_state.adjust_pts(front_pts, clock_ns);
 

@@ -101,3 +101,43 @@ fn test_trailing_video_paces_at_realtime_after_audio_eos() {
     thread::sleep(Duration::from_millis(165));
     assert!(session.poll_video_frame().is_some());
 }
+
+#[test]
+fn test_seek_while_paused_produces_preview_frame() {
+    let frame_bytes = vec![42u8; (WIDTH * HEIGHT * 4) as usize];
+    let seek_count = Arc::new(AtomicUsize::new(0));
+    let source = MockMediaSource {
+        video_frames: vec![(frame_bytes.clone(), 0), (frame_bytes, 100_000_000)],
+        audio_chunks: vec![],
+        v_idx: 0,
+        a_idx: 0,
+        seek_count: seek_count.clone(),
+    };
+
+    let mut session = MediaSession::start(
+        Box::new(source),
+        MediaSessionConfig {
+            video_processor: None,
+            audio_config: None,
+            video_filter_enabled: false,
+            audio_filter_enabled: false,
+        },
+    );
+
+    session.pause();
+    session.seek(SeekDelta::Forward(50_000_000)).unwrap();
+
+    let mut preview = None;
+    let deadline = Instant::now() + Duration::from_secs(1);
+    while Instant::now() < deadline {
+        if let Some(f) = session.poll_video_frame() {
+            preview = Some(f);
+            break;
+        }
+        thread::sleep(Duration::from_millis(5));
+    }
+
+    assert_eq!(seek_count.load(Ordering::SeqCst), 1);
+    assert_eq!(session.playback_state(), PlaybackState::Paused);
+    assert!(preview.is_some());
+}
