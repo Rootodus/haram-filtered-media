@@ -258,21 +258,241 @@ async fn open_browser_file(
     }
 }
 
+async fn start_session(
+    state: &ServerState,
+    source: OxideSource,
+    title: String,
+    vision: Option<bool>,
+    audio: Option<bool>,
+) -> Result<(MediaSession, MediaServerMsg), String> {
+    let worker = state
+        .get_or_init_vision()
+        .await
+        .map_err(|e| format!("Vision worker failed: {e}"))?;
+
+    let session = MediaSession::start(
+        Box::new(source),
+        MediaSessionConfig {
+            video_processor: Some(Arc::new(SharedVisionProcessor { worker })),
+            audio_config: Some(build_audio_config(VocalModel::default())),
+            video_filter_enabled: vision.unwrap_or(true),
+            audio_filter_enabled: audio.unwrap_or(true),
+        },
+    );
+
+    let msg = MediaServerMsg::Loaded {
+        title,
+        duration_ns: session.duration_ns(),
+        has_audio: session.has_audio(),
+    };
+    Ok((session, msg))
+}
+
+#[allow(clippy::too_many_arguments)]
+async fn handle_text_command(
+    text: &str,
+    state: &ServerState,
+    session: &mut Option<MediaSession>,
+    eos_sent: &mut bool,
+    range_tx: &mpsc::UnboundedSender<PendingRangeCmd>,
+    range_rx: &mut mpsc::UnboundedReceiver<PendingRangeCmd>,
+    pending_ranges: &Arc<Mutex<HashMap<u64, oneshot::Sender<Result<Vec<u8>, String>>>>>,
+    sender: &mut futures_util::stream::SplitSink<WebSocket, Message>,
+    receiver: &mut futures_util::stream::SplitStream<WebSocket>,
+) -> Result<Option<MediaServerMsg>, String> {
+    let cmd: MediaClientMsg =
+        serde_json::from_str(text).map_err(|e| format!("Invalid JSON: {e}"))?;
+
+    match cmd {
+        MediaClientMsg::LoadUrl {
+            url,
+            prefer_h264,
+            vision,
+            audio,
+        } => {
+            session.take();
+            *eos_sent = false;
+
+            let pref = if prefer_h264.unwrap_or(true) {
+                CodecPreference::PreferH264
+            } else {
+                CodecPreference::BestAvailable
+            };
+
+            let resolved = tokio::task::spawn_blocking(move || resolve_url(&url, pref))
+                .await
+                .map_err(|e| format!("Task error: {e}"))??;
+
+            let title = resolved.title.clone();
+            let source = tokio::task::spawn_blocking(move || {
+                OxideSource::open(&MediaInput::Stream(resolved))
+            })
+            .await
+            .map_err(|e| format!("Task error: {e}"))??;
+
+            let (new_session, loaded) = start_session(state, source, title, vision, audio).await?;
+            *session = Some(new_session);
+            Ok(Some(loaded))
+        }
+
+        MediaClientMsg::LoadBrowserFile {
+            name,
+            size,
+            vision,
+            audio,
+        } => {
+            session.take();
+            pending_ranges.lock().clear();
+            *eos_sent = false;
+
+            let ext_hint = std::path::Path::new(&name)
+                .extension()
+                .and_then(|e| e.to_str())
+                .map(str::to_string);
+
+            let source = open_browser_file(
+                size,
+                ext_hint,
+                range_tx.clone(),
+                range_rx,
+                pending_ranges,
+                sender,
+                receiver,
+            )
+            .await?;
+
+            let (new_session, loaded) = start_session(state, source, name, vision, audio).await?;
+            *session = Some(new_session);
+            Ok(Some(loaded))
+        }
+
+        MediaClientMsg::FileRangeData { req_id, error, .. } => {
+            if let Some(reply) = pending_ranges.lock().remove(&req_id) {
+                let _ = reply.send(Err(error.unwrap_or_else(|| "Range read failed".to_string())));
+            }
+            Ok(None)
+        }
+
+        MediaClientMsg::Play => {
+            if let Some(s) = session.as_mut() {
+                s.play();
+            }
+            Ok(None)
+        }
+
+        MediaClientMsg::Pause => {
+            if let Some(s) = session.as_mut() {
+                s.pause();
+            }
+            Ok(None)
+        }
+
+        MediaClientMsg::Seek { delta_ns } => {
+            *eos_sent = false;
+            let Some(s) = session.as_mut() else {
+                return Ok(None);
+            };
+            let delta = if delta_ns >= 0 {
+                SeekDelta::Forward(delta_ns as u64)
+            } else {
+                SeekDelta::Backward(delta_ns.unsigned_abs())
+            };
+            s.seek(delta)?;
+            Ok(None)
+        }
+
+        MediaClientMsg::SetFilters { vision, audio } => {
+            if let Some(s) = session.as_ref() {
+                if let Some(v) = vision {
+                    s.set_video_filter_enabled(v);
+                }
+                if let Some(a) = audio {
+                    s.set_audio_filter_enabled(a);
+                }
+            }
+            Ok(None)
+        }
+
+        MediaClientMsg::AudioProgress { frames } => {
+            if let Some(s) = session.as_ref() {
+                s.report_audio_played(frames);
+            }
+            Ok(None)
+        }
+    }
+}
+
+async fn pump_media_tick(
+    sender: &mut futures_util::stream::SplitSink<WebSocket, Message>,
+    session: &mut MediaSession,
+    is_loopback: bool,
+    eos_sent: &mut bool,
+) -> bool {
+    while let Some(chunk) = session.poll_audio_chunk() {
+        let pcm_bytes: &[u8] = bytemuck::cast_slice(&chunk.samples);
+        let pkt = build_media_packet(
+            MEDIA_STREAM_AUDIO,
+            MEDIA_AUDIO_FORMAT_F32LE,
+            chunk.pts_ns,
+            chunk.generation,
+            pcm_bytes,
+        );
+        if sender.send(Message::Binary(pkt.into())).await.is_err() {
+            return false;
+        }
+    }
+
+    if let Some(frame) = session.poll_video_frame() {
+        match encode_video_payload(&frame.data, is_loopback) {
+            Ok((fmt, payload)) => {
+                let pkt = build_media_packet(
+                    MEDIA_STREAM_VIDEO,
+                    fmt,
+                    frame.pts.0,
+                    frame.seek_gen,
+                    &payload,
+                );
+                if sender.send(Message::Binary(pkt.into())).await.is_err() {
+                    return false;
+                }
+            }
+            Err(e) => {
+                if !send_json(
+                    sender,
+                    &MediaServerMsg::Error {
+                        message: format!("Frame encode error: {e}"),
+                    },
+                )
+                .await
+                {
+                    return false;
+                }
+            }
+        }
+    }
+
+    if session.is_eos() && !*eos_sent {
+        *eos_sent = true;
+        return send_json(sender, &MediaServerMsg::Eos).await;
+    }
+
+    true
+}
+
 async fn handle_media_socket(socket: WebSocket, state: Arc<ServerState>, is_loopback: bool) {
     let (mut sender, mut receiver) = socket.split();
-
     let (range_tx, mut range_rx) = mpsc::unbounded_channel::<PendingRangeCmd>();
     let pending_ranges: Arc<Mutex<HashMap<u64, oneshot::Sender<Result<Vec<u8>, String>>>>> =
         Arc::new(Mutex::new(HashMap::new()));
 
     let mut session: Option<MediaSession> = None;
+    let mut eos_sent = false;
+
     let mut tick = tokio::time::interval(std::time::Duration::from_millis(8));
     tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
 
     let mut state_tick = tokio::time::interval(std::time::Duration::from_millis(200));
     state_tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
-
-    let mut eos_sent = false;
 
     loop {
         tokio::select! {
@@ -289,197 +509,31 @@ async fn handle_media_socket(socket: WebSocket, state: Arc<ServerState>, is_loop
             }
 
             incoming = receiver.next() => {
-                let Some(Ok(msg)) = incoming else {
-                    break;
-                };
-
+                let Some(Ok(msg)) = incoming else { break };
                 match msg {
-                    Message::Binary(bytes) => {
-                        if bytes.len() >= 8 {
-                            let req_id = u64::from_le_bytes(bytes[0..8].try_into().unwrap());
-                            if let Some(reply) = pending_ranges.lock().remove(&req_id) {
-                                let _ = reply.send(Ok(bytes[8..].to_vec()));
-                            }
+                    Message::Binary(bytes) if bytes.len() >= 8 => {
+                        let req_id = u64::from_le_bytes(bytes[0..8].try_into().unwrap());
+                        if let Some(reply) = pending_ranges.lock().remove(&req_id) {
+                            let _ = reply.send(Ok(bytes[8..].to_vec()));
                         }
                     }
                     Message::Text(text) => {
-                        let cmd: MediaClientMsg = match serde_json::from_str(&text) {
-                            Ok(c) => c,
-                            Err(e) => {
-                                let _ = send_json(&mut sender, &MediaServerMsg::Error {
-                                    message: format!("Invalid JSON: {e}"),
-                                }).await;
-                                continue;
-                            }
+                        let reply = match handle_text_command(
+                            &text,
+                            &state,
+                            &mut session,
+                            &mut eos_sent,
+                            &range_tx,
+                            &mut range_rx,
+                            &pending_ranges,
+                            &mut sender,
+                            &mut receiver,
+                        ).await {
+                            Ok(msg) => msg,
+                            Err(message) => Some(MediaServerMsg::Error { message }),
                         };
-
-                        match cmd {
-                            MediaClientMsg::LoadUrl { url, prefer_h264, vision, audio } => {
-                                session.take();
-                                eos_sent = false;
-
-                                let pref = if prefer_h264.unwrap_or(true) {
-                                    CodecPreference::PreferH264
-                                } else {
-                                    CodecPreference::BestAvailable
-                                };
-
-                                let resolved = match tokio::task::spawn_blocking(move || resolve_url(&url, pref)).await {
-                                    Ok(Ok(r)) => r,
-                                    Ok(Err(e)) => {
-                                        let _ = send_json(&mut sender, &MediaServerMsg::Error { message: e }).await;
-                                        continue;
-                                    }
-                                    Err(e) => {
-                                        let _ = send_json(&mut sender, &MediaServerMsg::Error { message: format!("Task error: {e}") }).await;
-                                        continue;
-                                    }
-                                };
-
-                                let title = resolved.title.clone();
-                                let source = match tokio::task::spawn_blocking(move || OxideSource::open(&MediaInput::Stream(resolved))).await {
-                                    Ok(Ok(s)) => s,
-                                    Ok(Err(e)) => {
-                                        let _ = send_json(&mut sender, &MediaServerMsg::Error { message: e }).await;
-                                        continue;
-                                    }
-                                    Err(e) => {
-                                        let _ = send_json(&mut sender, &MediaServerMsg::Error { message: format!("Task error: {e}") }).await;
-                                        continue;
-                                    }
-                                };
-
-                                let video_processor: Option<Arc<dyn VideoFrameProcessor>> = match state.get_or_init_vision().await {
-                                    Ok(w) => Some(Arc::new(SharedVisionProcessor { worker: w })),
-                                    Err(e) => {
-                                        let _ = send_json(&mut sender, &MediaServerMsg::Error { message: format!("Vision worker failed: {e}") }).await;
-                                        continue;
-                                    }
-                                };
-
-                                let new_session = MediaSession::start(
-                                    Box::new(source),
-                                    MediaSessionConfig {
-                                        video_processor,
-                                        audio_config: Some(build_audio_config(VocalModel::default())),
-                                        video_filter_enabled: vision.unwrap_or(true),
-                                        audio_filter_enabled: audio.unwrap_or(true),
-                                    },
-                                );
-
-                                let loaded = MediaServerMsg::Loaded {
-                                    title,
-                                    duration_ns: new_session.duration_ns(),
-                                    has_audio: new_session.has_audio(),
-                                };
-                                session = Some(new_session);
-                                if !send_json(&mut sender, &loaded).await {
-                                    break;
-                                }
-                            }
-
-                            MediaClientMsg::LoadBrowserFile { name, size, vision, audio } => {
-                                session.take();
-                                pending_ranges.lock().clear();
-                                eos_sent = false;
-
-                                let ext_hint = std::path::Path::new(&name)
-                                    .extension()
-                                    .and_then(|e| e.to_str())
-                                    .map(|s| s.to_string());
-
-                                let source = match open_browser_file(
-                                    size,
-                                    ext_hint,
-                                    range_tx.clone(),
-                                    &mut range_rx,
-                                    &pending_ranges,
-                                    &mut sender,
-                                    &mut receiver,
-                                ).await {
-                                    Ok(s) => s,
-                                    Err(e) => {
-                                        let _ = send_json(&mut sender, &MediaServerMsg::Error { message: e }).await;
-                                        continue;
-                                    }
-                                };
-
-                                let video_processor: Option<Arc<dyn VideoFrameProcessor>> = match state.get_or_init_vision().await {
-                                    Ok(w) => Some(Arc::new(SharedVisionProcessor { worker: w })),
-                                    Err(e) => {
-                                        let _ = send_json(&mut sender, &MediaServerMsg::Error { message: format!("Vision worker failed: {e}") }).await;
-                                        continue;
-                                    }
-                                };
-
-                                let new_session = MediaSession::start(
-                                    Box::new(source),
-                                    MediaSessionConfig {
-                                        video_processor,
-                                        audio_config: Some(build_audio_config(VocalModel::default())),
-                                        video_filter_enabled: vision.unwrap_or(true),
-                                        audio_filter_enabled: audio.unwrap_or(true),
-                                    },
-                                );
-
-                                let loaded = MediaServerMsg::Loaded {
-                                    title: name,
-                                    duration_ns: new_session.duration_ns(),
-                                    has_audio: new_session.has_audio(),
-                                };
-                                session = Some(new_session);
-                                if !send_json(&mut sender, &loaded).await {
-                                    break;
-                                }
-                            }
-
-                            MediaClientMsg::FileRangeData { req_id, error, .. } => {
-                                if let Some(reply) = pending_ranges.lock().remove(&req_id) {
-                                    let _ = reply.send(Err(error.unwrap_or_else(|| "Range read failed".to_string())));
-                                }
-                            }
-
-                            MediaClientMsg::Play => {
-                                if let Some(s) = session.as_mut() {
-                                    s.play();
-                                }
-                            }
-
-                            MediaClientMsg::Pause => {
-                                if let Some(s) = session.as_mut() {
-                                    s.pause();
-                                }
-                            }
-                            MediaClientMsg::Seek { delta_ns } => {
-                                eos_sent = false;
-                                if let Some(s) = session.as_mut() {
-                                    let delta = if delta_ns >= 0 {
-                                        SeekDelta::Forward(delta_ns as u64)
-                                    } else {
-                                        SeekDelta::Backward(delta_ns.unsigned_abs())
-                                    };
-                                    if let Err(e) = s.seek(delta) {
-                                        let _ = send_json(&mut sender, &MediaServerMsg::Error { message: e }).await;
-                                    }
-                                }
-                            }
-
-                            MediaClientMsg::SetFilters { vision, audio } => {
-                                if let Some(s) = session.as_ref() {
-                                    if let Some(v) = vision {
-                                        s.set_video_filter_enabled(v);
-                                    }
-                                    if let Some(a) = audio {
-                                        s.set_audio_filter_enabled(a);
-                                    }
-                                }
-                            }
-
-                            MediaClientMsg::AudioProgress { frames } => {
-                                if let Some(s) = session.as_ref() {
-                                    s.report_audio_played(frames);
-                                }
-                            }
+                        if let Some(msg) = reply && !send_json(&mut sender, &msg).await {
+                            break;
                         }
                     }
                     Message::Close(_) => break,
@@ -488,49 +542,8 @@ async fn handle_media_socket(socket: WebSocket, state: Arc<ServerState>, is_loop
             }
 
             _ = tick.tick(), if session.is_some() => {
-                let s = session.as_mut().unwrap();
-
-                while let Some(chunk) = s.poll_audio_chunk() {
-                    let pcm_bytes: &[u8] = bytemuck::cast_slice(&chunk.samples);
-                    let pkt = build_media_packet(
-                        MEDIA_STREAM_AUDIO,
-                        MEDIA_AUDIO_FORMAT_F32LE,
-                        chunk.pts_ns,
-                        chunk.generation,
-                        pcm_bytes,
-                    );
-                    if sender.send(Message::Binary(pkt.into())).await.is_err() {
-                        return;
-                    }
-                }
-
-                if let Some(frame) = s.poll_video_frame() {
-                    match encode_video_payload(&frame.data, is_loopback) {
-                        Ok((fmt, payload)) => {
-                            let pkt = build_media_packet(
-                                MEDIA_STREAM_VIDEO,
-                                fmt,
-                                frame.pts.0,
-                                frame.seek_gen,
-                                &payload,
-                            );
-                            if sender.send(Message::Binary(pkt.into())).await.is_err() {
-                                return;
-                            }
-                        }
-                        Err(e) => {
-                            let _ = send_json(&mut sender, &MediaServerMsg::Error {
-                                message: format!("Frame encode error: {e}"),
-                            }).await;
-                        }
-                    }
-                }
-
-                if s.is_eos() && !eos_sent {
-                    eos_sent = true;
-                    if !send_json(&mut sender, &MediaServerMsg::Eos).await {
-                        return;
-                    }
+                if !pump_media_tick(&mut sender, session.as_mut().unwrap(), is_loopback, &mut eos_sent).await {
+                    break;
                 }
             }
 
