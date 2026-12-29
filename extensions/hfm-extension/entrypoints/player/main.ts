@@ -11,7 +11,7 @@ import {
   type MediaServerMsg,
 } from "@/utils/protocol";
 import { getSettings, type Settings } from "@/utils/storage";
-import workletUrl from "./worklet.ts?worker&url";
+const workletUrl = browser.runtime.getURL("/worklet.js");
 
 const IDB_NAME = "hfm-player-state";
 const IDB_STORE = "handles";
@@ -316,9 +316,6 @@ async function loadStreamUrl(url: string): Promise<void> {
   overlayBanner.textContent = "Resolving stream...";
   overlayBanner.classList.remove("hidden");
 
-  await ensureAudioPipeline();
-  workletNode?.port.postMessage({ type: "clear" });
-
   const settings = await getSettings();
   await connectMediaSocket(settings);
 
@@ -329,6 +326,13 @@ async function loadStreamUrl(url: string): Promise<void> {
     vision: filterVisionCheckbox.checked,
     audio: filterAudioCheckbox.checked,
   });
+
+  try {
+    await ensureAudioPipeline();
+    workletNode?.port.postMessage({ type: "clear" });
+  } catch (e) {
+    appendLog(`AudioWorklet warning: ${e instanceof Error ? e.message : String(e)}`);
+  }
 }
 
 async function loadLocalFile(file: File, handle?: FileSystemFileHandleLike): Promise<void> {
@@ -343,9 +347,6 @@ async function loadLocalFile(file: File, handle?: FileSystemFileHandleLike): Pro
     await saveLastFileHandle(handle);
   }
 
-  await ensureAudioPipeline();
-  workletNode?.port.postMessage({ type: "clear" });
-
   const settings = await getSettings();
   await connectMediaSocket(settings);
 
@@ -356,6 +357,13 @@ async function loadLocalFile(file: File, handle?: FileSystemFileHandleLike): Pro
     vision: filterVisionCheckbox.checked,
     audio: filterAudioCheckbox.checked,
   });
+
+  try {
+    await ensureAudioPipeline();
+    workletNode?.port.postMessage({ type: "clear" });
+  } catch (e) {
+    appendLog(`AudioWorklet warning: ${e instanceof Error ? e.message : String(e)}`);
+  }
 }
 
 function triggerSeek(deltaNs: number): void {
