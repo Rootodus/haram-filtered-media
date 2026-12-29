@@ -419,27 +419,33 @@ fileInput.addEventListener("change", () => {
 
 let dragDepth = 0;
 
+function clearDragOverlay(): void {
+  dragDepth = 0;
+  dropZone.classList.remove("drag-over");
+}
+
 window.addEventListener("dragenter", (e) => {
+  if (!e.dataTransfer?.types.includes("Files")) return;
   e.preventDefault();
   dragDepth++;
   dropZone.classList.add("drag-over");
 });
 
 window.addEventListener("dragover", (e) => {
+  if (!e.dataTransfer?.types.includes("Files")) return;
   e.preventDefault();
 });
 
 window.addEventListener("dragleave", () => {
   dragDepth = Math.max(0, dragDepth - 1);
   if (dragDepth === 0) {
-    dropZone.classList.remove("drag-over");
+    clearDragOverlay();
   }
 });
 
-window.addEventListener("drop", () => {
-  dragDepth = 0;
-  dropZone.classList.remove("drag-over");
-});
+window.addEventListener("drop", clearDragOverlay);
+window.addEventListener("dragend", clearDragOverlay);
+window.addEventListener("blur", clearDragOverlay);
 
 dropZone.addEventListener("drop", async (e) => {
   e.preventDefault();
