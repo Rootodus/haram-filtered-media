@@ -86,22 +86,9 @@ fn spawn_media_pump(
             while running.load(Ordering::Acquire) {
                 while let Ok(cmd) = cmd_rx.try_recv() {
                     match cmd {
-                        SourceCommand::Pause => {
-                            let _ = source.pause();
-                        }
-                        SourceCommand::Resume => {
-                            let _ = source.resume();
-                        }
+                        SourceCommand::Pause | SourceCommand::Resume => {}
                         SourceCommand::Seek(delta) => {
-                            let is_playing =
-                                state.load(Ordering::Acquire) == PlaybackState::Playing as u8;
-                            if is_playing {
-                                let _ = source.pause();
-                            }
                             let _ = source.seek(delta.to_i64());
-                            if is_playing {
-                                let _ = source.resume();
-                            }
                         }
                         SourceCommand::Stop => return,
                     }
@@ -109,8 +96,7 @@ fn spawn_media_pump(
 
                 if !video_tx.is_full() {
                     let pull_gen = generation.current();
-                    if let Some((data, pts_ns)) =
-                        source.try_pull_video_frame(Duration::from_millis(1))
+                    if let Some((data, pts_ns)) = source.pull_video_frame()
                         && generation.current() == pull_gen
                     {
                         let msg = RawVideoFrame {
@@ -125,8 +111,7 @@ fn spawn_media_pump(
                 }
 
                 let pull_gen = generation.current();
-                if let Some((samples, pts_ns)) =
-                    source.try_pull_audio_frame(Duration::from_millis(1))
+                if let Some((samples, pts_ns)) = source.pull_audio_frame()
                     && generation.current() == pull_gen
                 {
                     let msg = RawAudioChunk {

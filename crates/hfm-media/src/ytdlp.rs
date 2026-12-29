@@ -10,6 +10,28 @@ pub struct StreamEndpoint {
     pub headers: HashMap<String, String>,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum CodecPreference {
+    /// Prefer H.264 (`avc1`) for fast, low-CPU software decoding, falling back to VP9/AV1.
+    #[default]
+    PreferH264,
+    /// Prefer highest compression / best available stream (often AV1 or VP9).
+    BestAvailable,
+}
+
+impl CodecPreference {
+    fn format_selector(self) -> &'static str {
+        match self {
+            Self::PreferH264 => {
+                "bv*[vcodec^=avc1][height<=1080][protocol!*=m3u8]+ba[acodec^=mp4a][protocol!*=m3u8]/bv*[vcodec^=avc1][height<=1080][protocol!*=m3u8]+ba[protocol!*=m3u8]/bv*[height<=1080][protocol!*=m3u8][ext=mp4]+ba[protocol!*=m3u8][ext=m4a]/bv*[height<=1080][protocol!*=m3u8]+ba[protocol!*=m3u8]/b[height<=1080][protocol!*=m3u8]/b"
+            }
+            Self::BestAvailable => {
+                "bv*[height<=1080][protocol!*=m3u8][ext=mp4]+ba[protocol!*=m3u8][ext=m4a]/bv*[height<=1080][protocol!*=m3u8]+ba[protocol!*=m3u8]/b[height<=1080][protocol!*=m3u8]/b"
+            }
+        }
+    }
+}
+
 #[derive(Debug, Clone)]
 pub enum ResolvedStreams {
     /// Single combined stream (e.g., progressive MP4 or HLS).
@@ -287,7 +309,7 @@ pub fn search_youtube(query: &str, limit: usize) -> Result<Vec<SearchResult>, St
     parse_search_entries(&stdout)
 }
 
-pub fn resolve_url(url: &str) -> Result<ResolvedMedia, String> {
+pub fn resolve_url(url: &str, codec_pref: CodecPreference) -> Result<ResolvedMedia, String> {
     let trimmed = url.trim();
     if trimmed.is_empty() {
         return Err("Stream URL cannot be empty".into());
@@ -305,7 +327,7 @@ pub fn resolve_url(url: &str) -> Result<ResolvedMedia, String> {
         "--no-update",
         "--no-warnings",
         "-f",
-        "bv*[height<=1080][protocol!*=m3u8][ext=mp4]+ba[protocol!*=m3u8][ext=m4a]/bv*[height<=1080][protocol!*=m3u8]+ba[protocol!*=m3u8]/b[height<=1080][protocol!*=m3u8]/b",
+        codec_pref.format_selector(),
         "-j",
     ]);
 

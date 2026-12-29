@@ -1,6 +1,6 @@
 //! Bridge between UI and main thread: sends commands via a channel.
 
-use crate::ytdlp::{ResolvedMedia, SearchResult, resolve_url, search_youtube};
+use crate::ytdlp::{CodecPreference, ResolvedMedia, SearchResult, resolve_url, search_youtube};
 use crossbeam_channel::Sender;
 use hfm_media::pipeline::SeekDelta;
 use std::path::PathBuf;
@@ -54,7 +54,7 @@ impl Bridge {
     pub(crate) fn resolve_stream_url(&self, url: String) {
         let sender = self.sender.clone();
         std::thread::spawn(move || {
-            let res = resolve_url(&url);
+            let res = resolve_url(&url, CodecPreference::default());
             let _ = sender.send(GuiCommand::StreamResolved(res));
         });
     }

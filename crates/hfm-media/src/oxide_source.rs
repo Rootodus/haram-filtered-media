@@ -14,7 +14,6 @@ use oxideav::core::{
 use oxideav_pixfmt::{ConvertOptions, FrameInfo};
 use std::collections::VecDeque;
 use std::path::PathBuf;
-use std::time::Duration;
 
 /// Input source passed into `OxideSource` and `PipelineManager`.
 #[derive(Debug, Clone)]
@@ -518,7 +517,7 @@ impl MediaSource for OxideSource {
         self.audio.is_some()
     }
 
-    fn try_pull_video_frame(&mut self, _timeout: Duration) -> Option<(Vec<u8>, u64)> {
+    fn pull_video_frame(&mut self) -> Option<(Vec<u8>, u64)> {
         let is_split = self.audio.as_ref().is_some_and(|a| a.dmx.is_some());
         while self.video_out.is_empty() && !self.eos {
             let res = if is_split {
@@ -535,7 +534,7 @@ impl MediaSource for OxideSource {
         self.video_out.pop_front()
     }
 
-    fn try_pull_audio_frame(&mut self, _timeout: Duration) -> Option<(Vec<f32>, u64)> {
+    fn pull_audio_frame(&mut self) -> Option<(Vec<f32>, u64)> {
         let is_split = self.audio.as_ref().is_some_and(|a| a.dmx.is_some());
         if is_split {
             while self.audio_out.is_empty() && self.audio.as_ref().is_some_and(|a| !a.eos) {
@@ -617,14 +616,6 @@ impl MediaSource for OxideSource {
                 .map_err(|e| format!("Audio decoder reset failed: {:?}", e))?;
         }
 
-        Ok(())
-    }
-
-    fn pause(&mut self) -> Result<(), String> {
-        Ok(())
-    }
-
-    fn resume(&mut self) -> Result<(), String> {
         Ok(())
     }
 }

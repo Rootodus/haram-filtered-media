@@ -95,10 +95,16 @@ fn test_into_resolved_media_errors_without_playable_video() {
 
 #[test]
 fn test_resolve_url_rejects_invalid_schemes_fast() {
-    assert!(resolve_url("").is_err());
-    assert!(resolve_url("   ").is_err());
-    assert!(resolve_url("file:///etc/passwd").is_err());
-    assert!(resolve_url("ftp://example.invalid/stream.mp4").is_err());
+    assert!(resolve_url("", CodecPreference::default()).is_err());
+    assert!(resolve_url("   ", CodecPreference::default()).is_err());
+    assert!(resolve_url("file:///etc/passwd", CodecPreference::default()).is_err());
+    assert!(
+        resolve_url(
+            "ftp://example.invalid/stream.mp4",
+            CodecPreference::default()
+        )
+        .is_err()
+    );
 }
 
 #[test]
