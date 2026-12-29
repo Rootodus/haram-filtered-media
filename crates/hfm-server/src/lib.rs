@@ -22,6 +22,7 @@ pub mod setup;
 pub mod state;
 pub mod workers;
 pub mod ws_image;
+pub mod ws_media;
 
 pub use hfm_ml::text::{
     BartDetoxFilter, FilterError, FilterResult, ProcessedChunk, RawChunk, TextFilter,

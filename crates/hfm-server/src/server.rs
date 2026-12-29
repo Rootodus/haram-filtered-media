@@ -1,7 +1,6 @@
 //! Axum HTTP and WebSocket router for `hfm-server`.
 
-use std::sync::Arc;
-
+use crate::ws_media::ws_media_handler;
 use axum::{
     Json, Router,
     extract::{
@@ -14,6 +13,7 @@ use axum::{
 };
 use futures_util::{SinkExt, StreamExt};
 use serde::{Deserialize, Serialize};
+use std::sync::Arc;
 use tokio::sync::oneshot;
 use tower_http::cors::{Any, CorsLayer};
 
@@ -46,6 +46,7 @@ pub fn build_router(state: Arc<ServerState>) -> Router {
         .route("/models/toggle", post(models_toggle_handler))
         .route("/ws/image", get(ws_image_handler))
         .route("/ws/text", get(ws_text_handler))
+        .route("/ws/media", get(ws_media_handler))
         .layer(cors)
         .with_state(state)
 }

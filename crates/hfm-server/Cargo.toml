@@ -10,6 +10,7 @@ hfm-ml = { path = "../hfm-ml" }
 hfm-media = { path = "../hfm-media" }
 anyhow = { workspace = true }
 axum = { workspace = true, features = ["ws"] }
+bytemuck = { workspace = true }
 crossbeam-channel = { workspace = true }
 dirs = { workspace = true }
 eframe = { workspace = true }

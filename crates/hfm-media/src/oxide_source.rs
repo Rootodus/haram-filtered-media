@@ -1,11 +1,12 @@
 //! Pure-Rust media source adapter powered by OxideAV.
 
+pub use oxideav::core::registry::container::ReadSeek;
+
 use crate::audio::{CHANNELS, SAMPLE_RATE, resample_interleaved};
 use crate::media_source::MediaSource;
 use crate::pipeline::{HEIGHT, WIDTH};
 use crate::ytdlp::{ResolvedMedia, ResolvedStreams};
 use oxideav::StreamDecoder;
-use oxideav::core::registry::container::ReadSeek;
 use oxideav::core::registry::source::{BytesSource, SourceOutput};
 use oxideav::core::{
     AudioFrame, CodecParameters, Demuxer, Error, Frame, MediaType, PixelFormat, RuntimeContext,
