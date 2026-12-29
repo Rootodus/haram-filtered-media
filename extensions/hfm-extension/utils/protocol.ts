@@ -122,7 +122,7 @@ export interface ParsedMediaPacket {
   format: number;
   ptsNs: bigint;
   generation: bigint;
-  payload: Uint8Array;
+  payload: Uint8Array<ArrayBuffer>;
 }
 
 /** Parse an 18-byte little-endian `/ws/media` binary packet without copying the payload. */
