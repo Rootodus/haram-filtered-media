@@ -61,7 +61,7 @@ function openFilteredPlayer(targetUrl: string): void {
 
 function isYoutubeWatchOrShorts(loc: Location): boolean {
   const host = loc.hostname.replace(/^www\./, "");
-  if (host !== "youtube.com" && host !== "https://youtube.com") return false;
+  if (host !== "youtube.com" && host !== "m.youtube.com") return false;
   return loc.pathname === "/watch" || loc.pathname.startsWith("/shorts/");
 }
 
