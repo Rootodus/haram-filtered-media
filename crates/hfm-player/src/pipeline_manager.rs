@@ -76,7 +76,7 @@ fn spawn_media_pump(
     video_tx: Sender<RawVideoFrame>,
     audio_tx: Sender<RawAudioChunk>,
     generation: Arc<SeekGeneration>,
-    state: Arc<AtomicU8>,
+    _state: Arc<AtomicU8>,
     running: Arc<AtomicBool>,
     source_eos: Arc<AtomicBool>,
 ) -> JoinHandle<()> {
