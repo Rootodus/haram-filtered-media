@@ -7,18 +7,18 @@ const STATE_FREE: u8 = 0;
 const STATE_INGESTED: u8 = 1;
 
 #[repr(C)]
-pub(crate) struct Slot<const SIZE: usize> {
-    pub payload: [u8; SIZE],
+struct Slot {
+    pub payload: Box<[u8]>,
     pub generation: u32,
     pub state: u8,
     pub pts_ns: u64,
     pub seek_gen: u64,
 }
 
-impl<const SIZE: usize> Slot<SIZE> {
-    pub(crate) const fn new() -> Self {
+impl Slot {
+    pub(crate) fn new(size: usize) -> Self {
         Self {
-            payload: [0u8; SIZE],
+            payload: vec![0u8; size].into_boxed_slice(),
             generation: 0,
             state: STATE_FREE,
             pts_ns: 0,
@@ -27,20 +27,20 @@ impl<const SIZE: usize> Slot<SIZE> {
     }
 }
 
-struct PoolState<const SIZE: usize> {
-    slots: Vec<Slot<SIZE>>,
+struct PoolState {
+    slots: Vec<Slot>,
     free: VecDeque<usize>,
 }
 
 pub(crate) struct SlotPool<const SIZE: usize> {
-    state: Mutex<PoolState<SIZE>>,
+    state: Mutex<PoolState>,
 }
 
 impl<const SIZE: usize> SlotPool<SIZE> {
     pub(crate) fn new(count: usize) -> Self {
         let mut slots = Vec::with_capacity(count);
         for _ in 0..count {
-            slots.push(Slot::new());
+            slots.push(Slot::new(SIZE));
         }
         let free: VecDeque<usize> = (0..count).collect();
         let state = PoolState { slots, free };

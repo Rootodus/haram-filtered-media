@@ -270,15 +270,19 @@ async fn start_session(
         .await
         .map_err(|e| format!("Vision worker failed: {e}"))?;
 
-    let session = MediaSession::start(
-        Box::new(source),
-        MediaSessionConfig {
-            video_processor: Some(Arc::new(SharedVisionProcessor { worker })),
-            audio_config: Some(build_audio_config(VocalModel::default())),
-            video_filter_enabled: vision.unwrap_or(true),
-            audio_filter_enabled: audio.unwrap_or(true),
-        },
-    );
+    let session = tokio::task::spawn_blocking(move || {
+        MediaSession::start(
+            Box::new(source),
+            MediaSessionConfig {
+                video_processor: Some(Arc::new(SharedVisionProcessor { worker })),
+                audio_config: Some(build_audio_config(VocalModel::default())),
+                video_filter_enabled: vision.unwrap_or(true),
+                audio_filter_enabled: audio.unwrap_or(true),
+            },
+        )
+    })
+    .await
+    .map_err(|e| format!("Session start failed: {e}"))?;
 
     let msg = MediaServerMsg::Loaded {
         title,
