@@ -307,6 +307,7 @@ impl MediaSession {
     }
 
     pub fn seek(&mut self, delta: SeekDelta) -> Result<(), String> {
+        self.buffering.set(true);
         self.source_audio_eos
             .store(!self.has_audio, Ordering::Release);
         self.sync_state.reset();
@@ -375,6 +376,7 @@ impl MediaSession {
             if !self.audio_clock.is_initialized() {
                 self.audio_clock.set_base_pts(chunk.pts_ns);
             }
+            self.buffering.set(false);
             return Some(chunk);
         }
         None
@@ -383,6 +385,7 @@ impl MediaSession {
     /// Return the next processed video frame if it is due according to A/V sync rules.
     pub fn poll_video_frame(&mut self) -> Option<VideoFrame> {
         let front_pts = self.pipeline.as_ref()?.peek_video_pts()?;
+        self.buffering.set(false);
         if self.playback_state() == PlaybackState::Paused {
             return self.pipeline.as_mut()?.pop_processed_frame();
         }
