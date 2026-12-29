@@ -27,6 +27,7 @@ document.addEventListener("DOMContentLoaded", async () => {
   const serverUrlInput = requireElement<HTMLInputElement>("server-url");
   const authTokenInput = requireElement<HTMLInputElement>("auth-token");
   const saveConnectionBtn = requireElement<HTMLButtonElement>("save-connection-btn");
+  const openPlayerBtn = requireElement<HTMLButtonElement>("open-player-btn");
 
   // 1. Check Firefox/Chrome <all_urls> host permission status
   async function refreshPermissionBanner(): Promise<void> {
@@ -188,6 +189,15 @@ document.addEventListener("DOMContentLoaded", async () => {
     await saveSettings(settings);
     notifySettingsChanged();
     await checkServerStatus(settings.serverUrl, settings.authToken);
+  });
+
+  openPlayerBtn.addEventListener("click", async () => {
+    const playerUrl = new URL(browser.runtime.getURL("/player.html"));
+    if (tab?.url && (tab.url.startsWith("http://") || tab.url.startsWith("https://"))) {
+      playerUrl.searchParams.set("url", tab.url);
+    }
+    await browser.tabs.create({ url: playerUrl.toString() });
+    window.close();
   });
 
   await refreshPermissionBanner();

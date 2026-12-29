@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>HFM Filtered Player</title>
+    <link rel="stylesheet" href="./style.css" />
+  </head>
+  <body>
+    <div id="drop-zone" class="app">
+      <header class="topbar">
+        <div class="brand">
+          <strong>HFM Player</strong>
+          <span id="media-title" class="title-label">No media loaded</span>
+        </div>
+
+        <form id="url-form" class="url-bar">
+          <input
+            type="url"
+            id="url-input"
+            placeholder="Paste video URL (YouTube, etc.) or drop a local file..."
+            spellcheck="false"
+          />
+          <label class="checkbox-pill" title="Prefer H.264 for faster CPU decoding">
+            <input type="checkbox" id="prefer-h264" checked />
+            <span>H.264</span>
+          </label>
+          <button type="submit" class="btn-primary">Load URL</button>
+          <button type="button" id="pick-file-btn" class="btn-secondary">Open File</button>
+          <input
+            type="file"
+            id="file-input"
+            accept="video/*,audio/*,.mkv,.webm,.mp4,.mov,.avi"
+            hidden
+          />
+        </form>
+      </header>
+
+      <main class="stage">
+        <canvas id="video-canvas" width="960" height="540"></canvas>
+        <div id="overlay-banner" class="overlay-banner">
+          Drop a video/audio file here, click <strong>Open File</strong>, or paste a URL above.
+        </div>
+      </main>
+
+      <footer class="controls">
+        <div class="scrubber-row">
+          <span id="time-current" class="time-label">0:00</span>
+          <input type="range" id="scrubber" min="0" max="1000" value="0" step="1" />
+          <span id="time-total" class="time-label">0:00</span>
+        </div>
+
+        <div class="buttons-row">
+          <div class="transport-group">
+            <button type="button" id="seek-back-btn" class="btn-icon" title="Back 10s (-10s)">
+              -10s
+            </button>
+            <button type="button" id="play-pause-btn" class="btn-primary">Play</button>
+            <button type="button" id="seek-fwd-btn" class="btn-icon" title="Forward 10s (+10s)">
+              +10s
+            </button>
+            <label class="volume-control">
+              <span>Vol</span>
+              <input type="range" id="volume-slider" min="0" max="1" step="0.02" value="1" />
+            </label>
+          </div>
+
+          <div class="filter-group">
+            <label class="checkbox-pill">
+              <input type="checkbox" id="filter-vision" checked />
+              <span>Person Blackout</span>
+            </label>
+            <label class="checkbox-pill">
+              <input type="checkbox" id="filter-audio" checked />
+              <span>Vocal Isolation</span>
+            </label>
+            <button type="button" id="toggle-drawer-btn" class="btn-secondary">
+              Stats &amp; Logs
+            </button>
+            <button type="button" id="fullscreen-btn" class="btn-secondary">Fullscreen</button>
+          </div>
+        </div>
+
+        <details id="telemetry-drawer" class="drawer">
+          <summary>Telemetry &amp; Server Logs</summary>
+          <div class="stats-grid">
+            <div>Video FPS: <strong id="stat-fps">0.0</strong></div>
+            <div>Audio Chunks: <strong id="stat-audio">0</strong></div>
+            <div>State: <strong id="stat-state">Idle</strong></div>
+            <div>Server: <strong id="stat-server">-</strong></div>
+          </div>
+          <pre id="error-log" class="log-box"></pre>
+        </details>
+      </footer>
+    </div>
+
+    <script type="module" src="./main.ts"></script>
+  </body>
+</html>
