@@ -350,7 +350,7 @@ async fn handle_text_command(
                 .and_then(|e| e.to_str())
                 .map(str::to_string);
 
-            let source = open_browser_file(
+            let source = Box::pin(open_browser_file(
                 size,
                 ext_hint,
                 range_tx.clone(),
@@ -358,7 +358,7 @@ async fn handle_text_command(
                 pending_ranges,
                 sender,
                 receiver,
-            )
+            ))
             .await?;
 
             let (new_session, loaded) = start_session(state, source, name, vision, audio).await?;
@@ -518,7 +518,7 @@ async fn handle_media_socket(socket: WebSocket, state: Arc<ServerState>, is_loop
                         }
                     }
                     Message::Text(text) => {
-                        let reply = match handle_text_command(
+                        let reply = match Box::pin(handle_text_command(
                             &text,
                             &state,
                             &mut session,
@@ -528,11 +528,15 @@ async fn handle_media_socket(socket: WebSocket, state: Arc<ServerState>, is_loop
                             &pending_ranges,
                             &mut sender,
                             &mut receiver,
-                        ).await {
+                        ))
+                        .await
+                        {
                             Ok(msg) => msg,
                             Err(message) => Some(MediaServerMsg::Error { message }),
                         };
-                        if let Some(msg) = reply && !send_json(&mut sender, &msg).await {
+                        if let Some(msg) = reply
+                            && !send_json(&mut sender, &msg).await
+                        {
                             break;
                         }
                     }
