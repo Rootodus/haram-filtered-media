@@ -25,12 +25,19 @@ async fn spawn_test_server() -> (u16, Arc<ServerState>) {
 
 #[tokio::test]
 async fn test_ws_requires_valid_token() {
+    use tokio_tungstenite::tungstenite::client::IntoClientRequest;
+
     let (port, _) = spawn_test_server().await;
-    let url = format!("ws://127.0.0.1:{port}/ws/text");
-    let res = connect_async(url).await;
+    let mut req = format!("ws://127.0.0.1:{port}/ws/text")
+        .into_client_request()
+        .unwrap();
+    req.headers_mut()
+        .insert("Origin", "https://evil.example".parse().unwrap());
+
+    let res = connect_async(req).await;
     assert!(
         res.is_err(),
-        "Expected unauthorized WebSocket handshake to fail"
+        "Expected unauthorized WebSocket handshake from untrusted origin to fail"
     );
 }
 

@@ -69,19 +69,19 @@ impl FromRequestParts<Arc<ServerState>> for RequireAuth {
         parts: &mut Parts,
         state: &Arc<ServerState>,
     ) -> Result<Self, Self::Rejection> {
-        // 0. Zero-friction localhost for browser extensions
+        // 0. Zero-friction localhost for browser extensions & native tools
         if let Some(ConnectInfo(addr)) = parts.extensions.get::<ConnectInfo<SocketAddr>>()
             && addr.ip().is_loopback()
         {
-            let is_extension_origin = match parts.headers.get(ORIGIN).and_then(|v| v.to_str().ok())
-            {
+            let is_trusted_origin = match parts.headers.get(ORIGIN).and_then(|v| v.to_str().ok()) {
                 Some(origin) => {
                     origin.starts_with("chrome-extension://")
                         || origin.starts_with("moz-extension://")
                 }
-                None => false,
+                // Firefox does not send an Origin header on GET requests
+                None => true,
             };
-            if is_extension_origin {
+            if is_trusted_origin {
                 return Ok(RequireAuth);
             }
         }
