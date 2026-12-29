@@ -5,6 +5,7 @@ pub mod media_source;
 pub mod oxide_source;
 pub mod pipeline;
 pub mod pts_offset;
+pub mod session;
 pub mod ytdlp;
 
 pub(crate) mod buffer;

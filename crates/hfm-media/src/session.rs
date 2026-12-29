@@ -1,0 +1,420 @@
+//! Headless media playback session orchestrating demuxing, ML filtering,
+//! A/V sync, seek generation management, and wall-clock EOS fallback.
+
+use crate::audio::{SAMPLE_RATE, spawn_audio_worker};
+use crate::buffer::VideoFrame;
+use crate::coordination::{AudioClock, BufferingFlag, PlaybackState, SeekGeneration};
+use crate::media_messages::{ProcessedAudioChunk, RawAudioChunk, RawVideoFrame};
+use crate::media_source::MediaSource;
+use crate::pipeline::{
+    FrameSource, PipelineController, PullOutcome, SeekDelta, VideoFrameProcessor,
+};
+use crate::pts_offset::SyncState;
+use crossbeam_channel::{Receiver, Sender, bounded};
+use hfm_ml::VocalSepConfig;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
+use std::thread::{self, JoinHandle};
+use std::time::{Duration, Instant};
+
+/// Lead threshold in nanoseconds: hold video frames more than 50 ms ahead of the clock.
+const VIDEO_EARLY_THRESHOLD_NS: u64 = 50_000_000;
+
+struct ChannelVideoSource {
+    rx: Receiver<RawVideoFrame>,
+    generation: Arc<SeekGeneration>,
+    source_eos: Arc<AtomicBool>,
+}
+
+impl FrameSource for ChannelVideoSource {
+    fn try_pull_frame(&mut self, timeout: Duration) -> PullOutcome {
+        let deadline = Instant::now() + timeout;
+        loop {
+            let remaining = deadline.saturating_duration_since(Instant::now());
+            match self.rx.recv_timeout(remaining) {
+                Ok(msg) => {
+                    if msg.generation != self.generation.current() {
+                        continue;
+                    }
+                    return PullOutcome::Frame(msg.data, msg.pts_ns);
+                }
+                Err(crossbeam_channel::RecvTimeoutError::Timeout) => {
+                    if self.source_eos.load(Ordering::Acquire) {
+                        return PullOutcome::Eos;
+                    }
+                    return PullOutcome::Empty;
+                }
+                Err(crossbeam_channel::RecvTimeoutError::Disconnected) => return PullOutcome::Eos,
+            }
+        }
+    }
+
+    fn seek(&mut self, _delta_ns: i64) -> Result<(), String> {
+        Ok(())
+    }
+}
+
+enum SourceCommand {
+    Seek(SeekDelta),
+    Stop,
+}
+
+fn spawn_media_pump(
+    mut source: Box<dyn MediaSource>,
+    cmd_rx: Receiver<SourceCommand>,
+    video_tx: Sender<RawVideoFrame>,
+    audio_tx: Sender<RawAudioChunk>,
+    generation: Arc<SeekGeneration>,
+    state: Arc<AtomicU8>,
+    running: Arc<AtomicBool>,
+    source_audio_eos: Arc<AtomicBool>,
+) -> JoinHandle<()> {
+    thread::Builder::new()
+        .name("media-pump".to_string())
+        .spawn(move || {
+            while running.load(Ordering::Acquire) {
+                while let Ok(cmd) = cmd_rx.try_recv() {
+                    match cmd {
+                        SourceCommand::Seek(delta) => {
+                            let _ = source.seek(delta.to_i64());
+                        }
+                        SourceCommand::Stop => return,
+                    }
+                }
+
+                if state.load(Ordering::Acquire) != PlaybackState::Playing as u8 {
+                    thread::sleep(Duration::from_millis(5));
+                    continue;
+                }
+
+                if !video_tx.is_full() {
+                    let pull_gen = generation.current();
+                    if let Some((data, pts_ns)) = source.pull_video_frame()
+                        && generation.current() == pull_gen
+                    {
+                        let msg = RawVideoFrame {
+                            data,
+                            pts_ns,
+                            generation: pull_gen,
+                        };
+                        if video_tx.send(msg).is_err() {
+                            break;
+                        }
+                    }
+                }
+
+                if !audio_tx.is_full() {
+                    let pull_gen = generation.current();
+                    if let Some((samples, pts_ns)) = source.pull_audio_frame()
+                        && generation.current() == pull_gen
+                    {
+                        let msg = RawAudioChunk {
+                            samples,
+                            pts_ns,
+                            generation: pull_gen,
+                        };
+                        if audio_tx.send(msg).is_err() {
+                            break;
+                        }
+                    }
+                }
+
+                source_audio_eos.store(source.is_audio_eos(), Ordering::Release);
+                if source.is_video_eos() && source.is_audio_eos() {
+                    thread::sleep(Duration::from_millis(10));
+                }
+            }
+        })
+        .expect("Failed to spawn media-pump")
+}
+
+/// Configuration for starting a `MediaSession`.
+pub struct MediaSessionConfig {
+    pub video_processor: Option<Arc<dyn VideoFrameProcessor>>,
+    pub audio_config: Option<VocalSepConfig>,
+    pub video_filter_enabled: bool,
+    pub audio_filter_enabled: bool,
+}
+
+/// Headless media playback session serving filtered video frames and PCM audio chunks.
+pub struct MediaSession {
+    source_cmd_tx: Option<Sender<SourceCommand>>,
+    media_pump: Option<JoinHandle<()>>,
+    pipeline: Option<PipelineController>,
+    audio_worker: Option<JoinHandle<()>>,
+    processed_audio_rx: Receiver<ProcessedAudioChunk>,
+
+    duration_ns: u64,
+    has_audio: bool,
+
+    generation: Arc<SeekGeneration>,
+    audio_clock: Arc<AudioClock>,
+    buffering: Arc<BufferingFlag>,
+    state: Arc<AtomicU8>,
+    pump_running: Arc<AtomicBool>,
+    source_audio_eos: Arc<AtomicBool>,
+
+    video_filter_enabled: Arc<AtomicBool>,
+    audio_filter_enabled: Arc<AtomicBool>,
+
+    sync_state: SyncState,
+    /// Monotonic wall-clock fallback `(anchored_at, base_pts_ns)` used when:
+    /// 1) `has_audio == false`, or
+    /// 2) `has_audio == true` and audio reaches EOS before video (prevents trailing speed-up).
+    wall_anchor: Option<(Instant, u64)>,
+    paused_wall_ns: u64,
+}
+
+impl MediaSession {
+    pub fn start(source: Box<dyn MediaSource>, cfg: MediaSessionConfig) -> Self {
+        let duration_ns = source.duration_ns().unwrap_or(0);
+        let has_audio = source.has_audio();
+
+        let generation = Arc::new(SeekGeneration::new());
+        let audio_clock = Arc::new(AudioClock::new());
+        let buffering = Arc::new(BufferingFlag::new(true));
+        let state = Arc::new(AtomicU8::new(PlaybackState::Playing.into()));
+        let pump_running = Arc::new(AtomicBool::new(true));
+        let source_audio_eos = Arc::new(AtomicBool::new(!has_audio));
+
+        let video_filter_enabled = Arc::new(AtomicBool::new(cfg.video_filter_enabled));
+        let audio_filter_enabled = Arc::new(AtomicBool::new(cfg.audio_filter_enabled));
+
+        let (video_tx, video_rx) = bounded(4);
+        let (raw_audio_tx, raw_audio_rx) = bounded(128);
+        let (source_cmd_tx, source_cmd_rx) = bounded(32);
+
+        let media_pump = spawn_media_pump(
+            source,
+            source_cmd_rx,
+            video_tx,
+            raw_audio_tx,
+            generation.clone(),
+            state.clone(),
+            pump_running.clone(),
+            source_audio_eos.clone(),
+        );
+
+        let video_source = ChannelVideoSource {
+            rx: video_rx,
+            generation: generation.clone(),
+            source_eos: source_audio_eos.clone(),
+        };
+
+        let mut pipeline = PipelineController::new(
+            Box::new(video_source),
+            cfg.video_processor,
+            generation.clone(),
+            video_filter_enabled.clone(),
+            state.clone(),
+        );
+        pipeline.start();
+
+        let (processed_audio_tx, processed_audio_rx) = bounded(128);
+        let audio_worker = spawn_audio_worker(
+            cfg.audio_config,
+            audio_filter_enabled.clone(),
+            raw_audio_rx,
+            processed_audio_tx,
+            generation.clone(),
+        );
+
+        let wall_anchor = if !has_audio {
+            Some((Instant::now(), 0))
+        } else {
+            None
+        };
+
+        Self {
+            source_cmd_tx: Some(source_cmd_tx),
+            media_pump: Some(media_pump),
+            pipeline: Some(pipeline),
+            audio_worker: Some(audio_worker),
+            processed_audio_rx,
+            duration_ns,
+            has_audio,
+            generation,
+            audio_clock,
+            buffering,
+            state,
+            pump_running,
+            source_audio_eos,
+            video_filter_enabled,
+            audio_filter_enabled,
+            sync_state: SyncState::new(),
+            wall_anchor,
+            paused_wall_ns: 0,
+        }
+    }
+
+    pub fn duration_ns(&self) -> u64 {
+        self.duration_ns
+    }
+
+    pub fn has_audio(&self) -> bool {
+        self.has_audio
+    }
+
+    pub fn playback_state(&self) -> PlaybackState {
+        PlaybackState::try_from(self.state.load(Ordering::Acquire))
+            .unwrap_or(PlaybackState::Stopped)
+    }
+
+    pub fn is_buffering(&self) -> bool {
+        self.buffering.is_buffering()
+    }
+
+    pub fn set_buffering(&self, value: bool) {
+        self.buffering.set(value);
+    }
+
+    pub fn play(&mut self) {
+        if self.playback_state() == PlaybackState::Playing {
+            return;
+        }
+        self.state
+            .store(PlaybackState::Playing.into(), Ordering::Release);
+        if !self.has_audio || self.is_audio_eos() {
+            self.wall_anchor = Some((Instant::now(), self.paused_wall_ns));
+        }
+    }
+
+    pub fn pause(&mut self) {
+        if self.playback_state() != PlaybackState::Playing {
+            return;
+        }
+        self.paused_wall_ns = self.current_clock_ns();
+        self.wall_anchor = None;
+        self.state
+            .store(PlaybackState::Paused.into(), Ordering::Release);
+    }
+
+    pub fn seek(&mut self, delta: SeekDelta) -> Result<(), String> {
+        self.source_audio_eos
+            .store(!self.has_audio, Ordering::Release);
+        self.sync_state.reset();
+        self.audio_clock.seek_to(0);
+        self.paused_wall_ns = 0;
+
+        if !self.has_audio && self.playback_state() == PlaybackState::Playing {
+            self.wall_anchor = Some((Instant::now(), 0));
+        } else {
+            self.wall_anchor = None;
+        }
+
+        if let Some(pipeline) = self.pipeline.as_ref() {
+            pipeline.flush_for_seek();
+        }
+
+        self.source_cmd_tx
+            .as_ref()
+            .ok_or_else(|| "Media session stopped".to_string())?
+            .send(SourceCommand::Seek(delta))
+            .map_err(|e| format!("Seek command failed: {e}"))
+    }
+
+    pub fn set_video_filter_enabled(&self, enabled: bool) {
+        self.video_filter_enabled.store(enabled, Ordering::Release);
+    }
+
+    pub fn set_audio_filter_enabled(&self, enabled: bool) {
+        self.audio_filter_enabled.store(enabled, Ordering::Release);
+    }
+
+    /// Advance the master audio clock when the client reports played audio frames.
+    pub fn report_audio_played(&self, frames: usize) {
+        self.audio_clock.advance_by_frames(frames, SAMPLE_RATE);
+    }
+
+    /// Current playback position in nanoseconds (audio-driven, with monotonic
+    /// wall-clock fallback when audio is absent or hits EOS before video).
+    pub fn current_clock_ns(&mut self) -> u64 {
+        if self.playback_state() != PlaybackState::Playing {
+            return if self.has_audio && self.audio_clock.is_initialized() {
+                self.audio_clock.now_ns()
+            } else {
+                self.paused_wall_ns
+            };
+        }
+
+        if self.has_audio && !self.is_audio_eos() {
+            return self.audio_clock.now_ns();
+        }
+
+        // Anchor monotonic wall-clock on the first frame after audio EOS (or video-only start).
+        let (started, base_ns) = *self
+            .wall_anchor
+            .get_or_insert_with(|| (Instant::now(), self.audio_clock.now_ns()));
+        base_ns.saturating_add(started.elapsed().as_nanos() as u64)
+    }
+
+    /// Pull the next processed stereo PCM chunk ready for streaming to the client.
+    pub fn poll_audio_chunk(&self) -> Option<ProcessedAudioChunk> {
+        let cur_gen = self.generation.current();
+        while let Ok(chunk) = self.processed_audio_rx.try_recv() {
+            if chunk.generation != cur_gen {
+                continue;
+            }
+            if !self.audio_clock.is_initialized() {
+                self.audio_clock.set_base_pts(chunk.pts_ns);
+            }
+            return Some(chunk);
+        }
+        None
+    }
+
+    /// Return the next processed video frame if it is due according to A/V sync rules.
+    /// Holds early frames (`adjusted_pts > clock + 50ms`) and presents due/late frames immediately.
+    pub fn poll_video_frame(&mut self) -> Option<VideoFrame> {
+        let front_pts = self.pipeline.as_ref()?.peek_video_pts()?;
+        let clock_ns = self.current_clock_ns();
+        let adjusted_pts = self.sync_state.adjust_pts(front_pts, clock_ns);
+
+        if adjusted_pts > clock_ns.saturating_add(VIDEO_EARLY_THRESHOLD_NS) as i64 {
+            return None;
+        }
+
+        self.pipeline.as_mut()?.pop_processed_frame()
+    }
+
+    pub fn is_audio_eos(&self) -> bool {
+        self.source_audio_eos.load(Ordering::Acquire) && self.processed_audio_rx.is_empty()
+    }
+
+    pub fn is_video_eos(&self) -> bool {
+        self.pipeline.as_ref().is_some_and(|p| p.is_video_eos())
+    }
+
+    pub fn is_eos(&self) -> bool {
+        self.is_video_eos() && self.is_audio_eos()
+    }
+
+    pub fn stop(&mut self) {
+        self.pump_running.store(false, Ordering::Release);
+        self.state
+            .store(PlaybackState::Stopped.into(), Ordering::Release);
+
+        if let Some(tx) = self.source_cmd_tx.take() {
+            let _ = tx.send(SourceCommand::Stop);
+        }
+        if let Some(handle) = self.media_pump.take() {
+            let _ = handle.join();
+        }
+        if let Some(mut controller) = self.pipeline.take() {
+            controller.shutdown();
+        }
+        if let Some(handle) = self.audio_worker.take() {
+            let _ = handle.join();
+        }
+    }
+}
+
+impl Drop for MediaSession {
+    fn drop(&mut self) {
+        self.stop();
+    }
+}
+
+#[cfg(test)]
+#[path = "tests/session_test.rs"]
+mod tests;
