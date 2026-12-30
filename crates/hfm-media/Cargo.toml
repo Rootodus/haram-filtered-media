@@ -18,6 +18,15 @@ serde = { workspace = true, features = ["derive"] }
 serde_json = { workspace = true }
 tracing = { workspace = true }
 
+[target.'cfg(target_os = "linux")'.dependencies]
+oxideav-meta = { workspace = true, features = ["vaapi", "vulkan-video"] }
+
+[target.'cfg(target_os = "windows")'.dependencies]
+oxideav-meta = { workspace = true, features = ["vulkan-video"] }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+oxideav-meta = { workspace = true, features = ["videotoolbox", "audiotoolbox"] }
+
 [dev-dependencies]
 criterion = { workspace = true }
 bytemuck = { workspace = true, features = ["derive"] }
