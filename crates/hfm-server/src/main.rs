@@ -257,28 +257,50 @@ impl ServerApp {
         let is_running = matches!(self.ui_state, UiServerState::Running(_));
         let (img_clients, media_clients) = self.state.active_client_counts();
 
-        // 1. Header bar
+        ui.add_space(4.0);
+
+        // 1. Header bar with status pill
         ui.horizontal(|ui| {
             ui.heading("HFM Unified Server");
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                let (dot_color, label) = match &self.ui_state {
-                    UiServerState::Stopped => (egui::Color32::GRAY, "Stopped"),
-                    UiServerState::Running(_) => (egui::Color32::from_rgb(76, 175, 80), "Running"),
-                    UiServerState::Error(_) => (egui::Color32::from_rgb(244, 67, 54), "Error"),
+                let (fg, bg, label) = match &self.ui_state {
+                    UiServerState::Stopped => (
+                        egui::Color32::from_rgb(175, 180, 195),
+                        egui::Color32::from_rgb(38, 41, 52),
+                        "Stopped",
+                    ),
+                    UiServerState::Running(_) => (
+                        egui::Color32::from_rgb(110, 231, 155),
+                        egui::Color32::from_rgb(24, 58, 42),
+                        "Running",
+                    ),
+                    UiServerState::Error(_) => (
+                        egui::Color32::from_rgb(252, 130, 130),
+                        egui::Color32::from_rgb(68, 28, 32),
+                        "Error",
+                    ),
                 };
-                ui.colored_label(dot_color, format!("● {label}"));
+
+                egui::Frame::NONE
+                    .fill(bg)
+                    .corner_radius(egui::CornerRadius::same(12))
+                    .inner_margin(egui::Margin::symmetric(10, 4))
+                    .show(ui, |ui| {
+                        ui.colored_label(fg, format!("● {label}"));
+                    });
             });
         });
-        ui.add_space(6.0);
+
+        ui.add_space(8.0);
 
         // 2. Server & Network Card
-        egui::Frame::group(ui.style()).show(ui, |ui| {
+        card_frame().show(ui, |ui| {
             ui.set_width(ui.available_width());
 
             ui.horizontal(|ui| {
                 ui.add_enabled_ui(!is_running, |ui| {
-                    ui.checkbox(&mut self.lan_mode, "Allow LAN access (0.0.0.0)");
-                    ui.add_space(8.0);
+                    ui.checkbox(&mut self.lan_mode, "Allow LAN access");
+                    ui.add_space(6.0);
                     ui.label("Port:");
                     ui.add(
                         egui::DragValue::new(&mut self.port)
@@ -289,11 +311,21 @@ impl ServerApp {
 
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     if is_running {
-                        if ui.button("Stop Server").clicked() {
+                        let stop_btn = egui::Button::new(
+                            egui::RichText::new("Stop Server").color(egui::Color32::WHITE),
+                        )
+                        .fill(egui::Color32::from_rgb(185, 55, 65));
+                        if ui.add(stop_btn).clicked() {
                             self.stop_server();
                         }
-                    } else if ui.button("Start Server").clicked() {
-                        self.start_server();
+                    } else {
+                        let start_btn = egui::Button::new(
+                            egui::RichText::new("Start Server").color(egui::Color32::WHITE),
+                        )
+                        .fill(egui::Color32::from_rgb(88, 101, 242));
+                        if ui.add(start_btn).clicked() {
+                            self.start_server();
+                        }
                     }
                 });
             });
@@ -302,7 +334,7 @@ impl ServerApp {
                 UiServerState::Running(url) => {
                     let display_url = url.clone();
                     let copy_url = display_url.trim_end_matches(" (LAN)").to_string();
-                    ui.add_space(4.0);
+                    ui.add_space(6.0);
                     ui.horizontal(|ui| {
                         ui.label("Endpoint:");
                         ui.monospace(&display_url);
@@ -314,20 +346,18 @@ impl ServerApp {
                         if let Some(until) = self.url_copied_until
                             && std::time::Instant::now() < until
                         {
-                            ui.colored_label(egui::Color32::GREEN, "Copied!");
+                            ui.colored_label(egui::Color32::from_rgb(110, 231, 155), "Copied!");
                         }
                     });
-                    ui.horizontal(|ui| {
-                        ui.weak(format!(
-                            "Active WebSockets: {img_clients} image · {media_clients} media"
-                        ));
-                    });
+                    ui.weak(format!(
+                        "Active WebSockets: {img_clients} image · {media_clients} media"
+                    ));
                 }
                 UiServerState::Error(e) => {
                     let err_msg = e.clone();
-                    ui.add_space(4.0);
+                    ui.add_space(6.0);
                     ui.horizontal(|ui| {
-                        ui.colored_label(egui::Color32::from_rgb(244, 67, 54), &err_msg);
+                        ui.colored_label(egui::Color32::from_rgb(252, 130, 130), &err_msg);
                         if ui.small_button("Dismiss").clicked() {
                             self.ui_state = UiServerState::Stopped;
                         }
@@ -336,20 +366,19 @@ impl ServerApp {
                 UiServerState::Stopped => {}
             }
 
-            ui.add_space(4.0);
             if self.lan_mode {
-                ui.add_space(4.0);
+                ui.add_space(6.0);
                 self.render_token_row(ui);
             }
         });
 
-        ui.add_space(6.0);
+        ui.add_space(8.0);
 
         // 3. Models & Backends Card
-        egui::Frame::group(ui.style()).show(ui, |ui| {
+        card_frame().show(ui, |ui| {
             ui.set_width(ui.available_width());
             ui.strong("Models & Execution Backends");
-            ui.add_space(4.0);
+            ui.add_space(6.0);
 
             let status = self.state.status();
             let vision_backend = ServerState::vision_backend_label();
@@ -357,20 +386,21 @@ impl ServerApp {
 
             egui::Grid::new("models_grid")
                 .num_columns(3)
-                .spacing([12.0, 6.0])
+                .min_col_width(135.0)
+                .spacing([14.0, 10.0])
                 .show(ui, |ui| {
                     // Vision row
                     ui.label("Vision (PPHumanSeg)");
                     ui.weak(&vision_backend);
                     if status.vision {
                         ui.horizontal(|ui| {
-                            ui.colored_label(egui::Color32::GREEN, "Loaded");
+                            ui.colored_label(egui::Color32::from_rgb(110, 231, 155), "Loaded");
                             if ui.small_button("Unload").clicked() {
                                 self.state.unload_vision();
                             }
                         });
                     } else {
-                        ui.weak("Unloaded (auto-loads)");
+                        ui.weak("Auto-loads on demand");
                     }
                     ui.end_row();
 
@@ -388,52 +418,51 @@ impl ServerApp {
                     ui.weak("CPU");
                     if status.text {
                         ui.horizontal(|ui| {
-                            ui.colored_label(egui::Color32::GREEN, "Loaded");
+                            ui.colored_label(egui::Color32::from_rgb(110, 231, 155), "Loaded");
                             if ui.small_button("Unload").clicked() {
                                 self.state.unload_text();
                             }
                         });
                     } else {
-                        ui.weak("Unloaded (auto-loads)");
+                        ui.weak("Auto-loads on demand");
                     }
                     ui.end_row();
                 });
         });
 
-        ui.add_space(6.0);
+        ui.add_space(8.0);
 
-        // 4. Logs Drawer
-        egui::Frame::group(ui.style()).show(ui, |ui| {
+        // 4. Logs Card
+        card_frame().show(ui, |ui| {
             ui.set_width(ui.available_width());
             ui.horizontal(|ui| {
-                let label = if self.show_logs {
-                    "Hide Logs"
-                } else {
-                    "Show Logs"
-                };
-                if ui.button(label).clicked() {
-                    self.show_logs = !self.show_logs;
-                }
-                if self.show_logs {
-                    if ui.small_button("Copy").clicked() {
-                        let all = self
-                            .state
-                            .logs
-                            .lock()
-                            .iter()
-                            .cloned()
-                            .collect::<Vec<_>>()
-                            .join("\n");
-                        ui.ctx().copy_text(all);
+                ui.strong("Server Logs");
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    let toggle_label = if self.show_logs { "Hide" } else { "Show" };
+                    if ui.small_button(toggle_label).clicked() {
+                        self.show_logs = !self.show_logs;
                     }
-                    if ui.small_button("Clear").clicked() {
-                        self.state.logs.lock().clear();
+                    if self.show_logs {
+                        if ui.small_button("Clear").clicked() {
+                            self.state.logs.lock().clear();
+                        }
+                        if ui.small_button("Copy").clicked() {
+                            let all = self
+                                .state
+                                .logs
+                                .lock()
+                                .iter()
+                                .cloned()
+                                .collect::<Vec<_>>()
+                                .join("\n");
+                            ui.ctx().copy_text(all);
+                        }
                     }
-                }
+                });
             });
 
             if self.show_logs {
-                ui.add_space(4.0);
+                ui.add_space(6.0);
                 let log_height = ui.available_height().max(110.0);
                 ScrollArea::vertical()
                     .max_height(log_height)
@@ -522,6 +551,60 @@ impl eframe::App for ServerApp {
     }
 }
 
+fn apply_theme(ctx: &egui::Context) {
+    ctx.set_theme(egui::Theme::Dark);
+    let mut style = (*ctx.style_of(egui::Theme::Dark)).clone();
+
+    style.text_styles.insert(
+        egui::TextStyle::Heading,
+        egui::FontId::new(21.0, egui::FontFamily::Proportional),
+    );
+    style.text_styles.insert(
+        egui::TextStyle::Body,
+        egui::FontId::new(14.5, egui::FontFamily::Proportional),
+    );
+    style.text_styles.insert(
+        egui::TextStyle::Button,
+        egui::FontId::new(14.5, egui::FontFamily::Proportional),
+    );
+    style.text_styles.insert(
+        egui::TextStyle::Small,
+        egui::FontId::new(12.5, egui::FontFamily::Proportional),
+    );
+    style.text_styles.insert(
+        egui::TextStyle::Monospace,
+        egui::FontId::new(13.5, egui::FontFamily::Monospace),
+    );
+
+    style.spacing.item_spacing = egui::vec2(10.0, 8.0);
+    style.spacing.button_padding = egui::vec2(12.0, 6.0);
+    style.spacing.interact_size.y = 28.0;
+
+    let mut visuals = egui::Visuals::dark();
+    visuals.panel_fill = egui::Color32::from_rgb(18, 19, 24);
+    visuals.window_fill = egui::Color32::from_rgb(24, 26, 33);
+    visuals.widgets.noninteractive.bg_fill = egui::Color32::from_rgb(28, 30, 38);
+    visuals.widgets.noninteractive.bg_stroke =
+        egui::Stroke::new(1.0, egui::Color32::from_rgb(46, 50, 64));
+    visuals.widgets.inactive.bg_fill = egui::Color32::from_rgb(40, 43, 56);
+    visuals.widgets.inactive.corner_radius = egui::CornerRadius::same(7);
+    visuals.widgets.hovered.bg_fill = egui::Color32::from_rgb(52, 56, 72);
+    visuals.widgets.hovered.corner_radius = egui::CornerRadius::same(7);
+    visuals.widgets.active.bg_fill = egui::Color32::from_rgb(64, 69, 88);
+    visuals.widgets.active.corner_radius = egui::CornerRadius::same(7);
+
+    style.visuals = visuals;
+    ctx.set_style_of(egui::Theme::Dark, style);
+}
+
+fn card_frame() -> egui::Frame {
+    egui::Frame::NONE
+        .fill(egui::Color32::from_rgb(27, 29, 37))
+        .stroke(egui::Stroke::new(1.0, egui::Color32::from_rgb(46, 50, 64)))
+        .corner_radius(egui::CornerRadius::same(10))
+        .inner_margin(egui::Margin::same(14))
+}
+
 /// Detect the host's primary LAN IPv4 address without sending network traffic.
 fn detect_lan_ip() -> Option<IpAddr> {
     let socket = UdpSocket::bind("0.0.0.0:0").ok()?;
@@ -576,7 +659,8 @@ fn main() -> Result<(), eframe::Error> {
 
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
-            .with_inner_size([460.0, 420.0])
+            .with_inner_size([520.0, 480.0])
+            .with_min_inner_size([460.0, 400.0])
             .with_title("HFM Unified Server"),
         ..Default::default()
     };
@@ -584,6 +668,9 @@ fn main() -> Result<(), eframe::Error> {
     eframe::run_native(
         "hfm-server",
         options,
-        Box::new(move |_cc| Ok(Box::new(ServerApp::new(cli.lan_mode, cli.port)))),
+        Box::new(move |cc| {
+            apply_theme(&cc.egui_ctx);
+            Ok(Box::new(ServerApp::new(cli.lan_mode, cli.port)))
+        }),
     )
 }
