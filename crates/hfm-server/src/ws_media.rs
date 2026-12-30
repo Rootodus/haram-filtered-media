@@ -31,6 +31,8 @@ use crate::protocol::{
 use crate::state::ServerState;
 use crate::workers::{VideoFrameJob, VisionWorker};
 
+type PendingRangeMap = Arc<Mutex<HashMap<u64, oneshot::Sender<Result<Vec<u8>, String>>>>>;
+
 /// Routes video blackout inference through `ServerState`'s single shared `VisionWorker`
 /// on the high-priority `video_tx` channel.
 struct SharedVisionProcessor {
@@ -217,7 +219,7 @@ async fn open_browser_file(
     ext_hint: Option<String>,
     range_tx: mpsc::UnboundedSender<PendingRangeCmd>,
     range_rx: &mut mpsc::UnboundedReceiver<PendingRangeCmd>,
-    pending_ranges: &Arc<Mutex<HashMap<u64, oneshot::Sender<Result<Vec<u8>, String>>>>>,
+    pending_ranges: &PendingRangeMap,
     sender: &mut futures_util::stream::SplitSink<WebSocket, Message>,
     receiver: &mut futures_util::stream::SplitStream<WebSocket>,
 ) -> Result<OxideSource, String> {
@@ -307,7 +309,7 @@ async fn handle_text_command(
     eos_sent: &mut bool,
     range_tx: &mpsc::UnboundedSender<PendingRangeCmd>,
     range_rx: &mut mpsc::UnboundedReceiver<PendingRangeCmd>,
-    pending_ranges: &Arc<Mutex<HashMap<u64, oneshot::Sender<Result<Vec<u8>, String>>>>>,
+    pending_ranges: &PendingRangeMap,
     sender: &mut futures_util::stream::SplitSink<WebSocket, Message>,
     receiver: &mut futures_util::stream::SplitStream<WebSocket>,
 ) -> Result<Option<MediaServerMsg>, String> {
@@ -522,8 +524,7 @@ async fn handle_media_socket(socket: WebSocket, state: Arc<ServerState>, is_loop
     };
 
     let (range_tx, mut range_rx) = mpsc::unbounded_channel::<PendingRangeCmd>();
-    let pending_ranges: Arc<Mutex<HashMap<u64, oneshot::Sender<Result<Vec<u8>, String>>>>> =
-        Arc::new(Mutex::new(HashMap::new()));
+    let pending_ranges: PendingRangeMap = Arc::new(Mutex::new(HashMap::new()));
 
     let mut session: Option<MediaSession> = None;
     let mut eos_sent = false;

@@ -106,7 +106,7 @@ impl PipelineController {
 
         PipelineController {
             source: Some(source),
-            model: model,
+            model,
             buffer: buffer.clone(),
             slot_pool: Some(pool),
             ml_tx: Some(ml_tx),

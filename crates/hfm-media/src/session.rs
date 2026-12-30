@@ -60,6 +60,7 @@ enum SourceCommand {
     Stop,
 }
 
+#[allow(clippy::too_many_arguments)]
 fn spawn_media_pump(
     mut source: Box<dyn MediaSource>,
     cmd_rx: Receiver<SourceCommand>,

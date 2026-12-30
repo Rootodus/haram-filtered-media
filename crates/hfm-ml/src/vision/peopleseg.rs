@@ -192,7 +192,7 @@ impl PeopleSegFilter {
 
         // Fast path when caller already resized to exact model dimensions (e.g. 192x192).
         if orig_w == model_w && orig_h == model_h {
-            for (i, px) in rgba.chunks_exact(4).enumerate() {
+            for (i, px) in rgba.as_chunks::<4>().0.iter().enumerate() {
                 input_buf[i] = px[0] as f32 / 255.0;
                 input_buf[plane_stride + i] = px[1] as f32 / 255.0;
                 input_buf[2 * plane_stride + i] = px[2] as f32 / 255.0;

@@ -193,8 +193,7 @@ impl StereoStft {
                     .process(&mut self.time_buf, &mut self.freq_buf)
                     .map_err(|e| anyhow!("r2c FFT failed: {e}"))?;
 
-                for f in 0..dim_f {
-                    let c = self.freq_buf[f];
+                for (f, &c) in self.freq_buf.iter().enumerate().take(dim_f) {
                     let idx = f * dim_t + t;
                     tensor_out[real_offset + idx] = c.re;
                     tensor_out[imag_offset + idx] = c.im;
@@ -238,9 +237,9 @@ impl StereoStft {
 
             for t in 0..dim_t {
                 self.freq_buf.fill(Complex32::new(0.0, 0.0));
-                for f in 0..dim_f {
+                for (f, slot) in self.freq_buf.iter_mut().enumerate().take(dim_f) {
                     let idx = f * dim_t + t;
-                    self.freq_buf[f] =
+                    *slot =
                         Complex32::new(tensor_in[real_offset + idx], tensor_in[imag_offset + idx]);
                 }
                 self.freq_buf[0].im = 0.0;

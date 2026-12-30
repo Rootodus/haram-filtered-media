@@ -1,6 +1,6 @@
 //! PTS offset management for audio/video sync.
 
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, Default)]
 pub struct SyncState {
     pub offset: Option<i64>,
     pub synced: bool,

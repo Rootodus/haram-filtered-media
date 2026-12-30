@@ -354,8 +354,8 @@ fn main() {
     let mut reference_out: Option<Vec<f32>> = None;
 
     println!(
-        "{:<22} | {:>9} | {:>14} | {:>14} | {}",
-        "Model", "Wall (s)", "Min 1s RMS dB", "SNR vs Voc_FT", "Output WAV"
+        "{:<22} | {:>9} | {:>14} | {:>14} | Output WAV",
+        "Model", "Wall (s)", "Min 1s RMS dB", "SNR vs Voc_FT"
     );
     println!("{}", "-".repeat(95));
     println!(
