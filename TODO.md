@@ -40,7 +40,8 @@ Goal: Evolve `crates/hfm-text-filter` into `crates/hfm-server` and `extensions/h
 - [x] **Per-launch auth token & discovery file (`crates/hfm-server/src/auth.rs`):** Generate a random 32-hex-char token on startup, write `{ port, token }` to `<config_dir>/hfm/server.json`, and require bearer or `?token=` auth on all `/ws/*` and `/models/*` routes while keeping `/health` public.
 - [x] **Lazy / on-demand model endpoints (`crates/hfm-server/src/server.rs`):** Implement `GET /models/status` and `POST /models/toggle` (`vision`, `audio`, `text`) plus per-model Load/Unload controls in the `eframe` UI.
 - [ ] **Control panel UI/UX polish, CLI overrides & broadcast error forwarding (`crates/hfm-server`):**
-  - **UI/UX overhaul (`eframe`):** Clean up spacing/visual hierarchy, add one-click **Copy Token** and **Copy LAN URL** buttons with feedback toast, display live active `/ws/image` & `/ws/media` client counts, show loaded model RAM/VRAM & active execution backend (`OpenVINO` / `DirectML` / `CoreML` / `CPU`), and add an `"Open Media Player"` button (once `player.html` exists in Section 3).
+  - *(Done: Copy Token button with toast + expandable Show/Hide/Clear log drawer.)*
+  - **UI/UX overhaul (`eframe`):** Clean up spacing/visual hierarchy, add one-click **Copy LAN URL** button, display live active `/ws/image` & `/ws/media` client counts, show loaded model RAM/VRAM & active execution backend (`OpenVINO` / `DirectML` / `CoreML` / `CPU`), and add an `"Open Media Player"` button.
   - **CLI & network ergonomics:** Add `--port <u16>` (with a clear bind-conflict error banner/message) and `--token <string>` / `HFM_TOKEN` env var override so LAN/mobile setups don't have to re-paste a rotating token after server restarts, plus runtime LAN toggle error recovery if binding `0.0.0.0` fails.
   - **Window & tray behavior:** Warn/confirm before closing the `eframe` window if `/ws/*` clients are actively connected (or offer minimize-to-tray / keep-running mode) so closing the GUI doesn't silently kill active browser filtering.
   - **Windows console gating:** Gate `#![windows_subsystem = "windows"]` behind a `gui-subsystem` Cargo feature (enabled only by `xtask`) or attach parent console on Windows so CLI flags (`--daemon`, `--lan`, `--help`) and startup tokens still output in PowerShell/CMD.
@@ -55,35 +56,36 @@ Goal: Evolve `crates/hfm-text-filter` into `crates/hfm-server` and `extensions/h
     - Inject CSS immediately at `document_start` on allowlisted sites to blur `<img>` / `background-image` elements by default until verified safe (`[data-hfm-safe="1"]`), preventing flash of unfiltered content.
     - Use `MutationObserver` + `IntersectionObserver` to process visible/newly added images, send URLs to `background.ts`, and unblur when `/ws/image` returns `safe: true`.
 - [ ] **Extension permissions & Clippy pass (`extensions/hfm-extension` & `crates/hfm-ml` / `crates/hfm-server`):**
-  - Verify `chrome.storage.local` persistence and Manifest V3 `host_permissions` (`http://127.0.0*`, `http://localhost/*`, `http://192.168.*/*`, `http://10.*/*`, `http://172.16.*/*`, `<all_urls>`) so LAN requests and saved settings never silently fail.
-  - Clean up Clippy warnings in `hfm-ml` and `hfm-server` (`cargo clippy --workspace --exclude hfm-player --all-targets`).
+  - *(Done: `chrome.storage.local` persistence and `<all_urls>` host permissions + runtime permission grant banner verified in `wxt.config.ts` and `popup/main.ts`.)*
+  - Verify Manifest V3 `host_permissions` (`http://127.0.0*`, `http://localhost/*`, `http://192.168.*/*`, `http://10.*/*`, `http://172.16.*/*`, `<all_urls>`) if tightening permissions, and clean up Clippy warnings in `hfm-ml` and `hfm-server` (`cargo clippy --workspace --all-targets`).
 
 ---
 
 ## 3. Web Video & Audio Player (`hfm-media` + `/ws/media` + `player.html`)
 Goal: Move media demuxing, `yt-dlp`, and A/V sync into `hfm-media`, stream filtered frames/audio to an extension tab, and retire `crates/hfm-player`.
 
-- [ ] **Move `oxide_source.rs` and `ytdlp.rs` from `hfm-player` into `hfm-media`:**
+- [x] **Move `oxide_source.rs` and `ytdlp.rs` from `hfm-player` into `hfm-media`:**
   - Keep `OxideSource` (muxed + split adaptive streams) and `ytdlp` resolution (`yt-dlp` + `qjs`) pure Rust inside `hfm-media`.
-  - Check whether `oxideav` exposes hardware-accelerated video decode (VAAPI / D3D11VA / VideoToolbox) to offload 1080p CPU decoding.
-- [ ] **Create headless `MediaSession` in `hfm-media`:**
+  - *(Note: `vaapi` / `vulkan-video` / `videotoolbox` features enabled in `Cargo.toml`; runtime hardware decode check tracked in Section 5.)*
+- [x] **Create headless `MediaSession` in `hfm-media` (`crates/hfm-media/src/session.rs`):**
   - Refactor `crates/hfm-player/src/pipeline_manager.rs` into a headless `MediaSession` inside `hfm-media` (removing `cpal`, `winit`, `wgpu`, `egui`, and `rfd` dependencies).
   - Preserve `MediaBuffer`, `SlotPool`, `AudioClock`, `SeekGeneration`, and `SEMANTICS.md` invariants.
   - **Fix trailing video speed-up after audio EOF:** Anchor video PTS pacing to a monotonic wall-clock fallback once audio hits EOS so trailing video frames play at `1.0×` native FPS instead of draining fast.
-- [ ] **Implement `/ws/media` endpoint (`crates/hfm-server`):**
-  - Accept JSON control messages (`load_url`, `load_file_path` / uploaded stream, `play`, `pause`, `seek`, `set_filters` for blackout & vocal isolation).
+- [x] **Implement `/ws/media` endpoint (`crates/hfm-server/src/ws_media.rs`):**
+  - Accept JSON control messages (`load_url`, `load_browser_file`, `play`, `pause`, `seek`, `set_filters` for blackout & vocal isolation).
   - Stream binary frames (`960×540` raw RGBA on loopback or fast JPEG/WebP-encoded frames on LAN to fit Wi-Fi bandwidth + `pts_ns`) and binary audio chunks (`44.1 kHz` stereo `f32` PCM + `pts_ns`) to the connected tab.
-  - **Session lifecycle & concurrency:** Immediately stop `MediaSession` decode/ML threads and free `SlotPool` buffers when the `player.html` WebSocket disconnects or closes, and enforce a single active media session policy (reject new `/ws/media` connections with a clear JSON error or cleanly preempt the prior session).
-- [ ] **Build extension player tab (`extensions/hfm-extension/entrypoints/player/`):**
-  - Add **"Open Media Player"** button to `entrypoints/popup/` once `player.html` exists.
-  - `player.html`: Renders video frames to `<canvas>` (`putImageData` / WebGL2), plays PCM audio via a ring-buffered `AudioWorkletProcessor`, reports played audio frames back to drive `AudioClock`/scrubber sync, and provides HTML/CSS transport controls + `<input type="file">` drag-and-drop for local files.
+  - Immediately stop `MediaSession` decode/ML threads and free `SlotPool` buffers when the `player.html` WebSocket disconnects or closes.
+- [ ] **Enforce server-wide single active `/ws/media` session (`crates/hfm-server/src/ws_media.rs`):** Reject new `/ws/media` connections with a clear JSON error or cleanly preempt the prior session so multiple open tabs cannot run duplicate decode/ML pipelines simultaneously.
+- [x] **Build extension player tab (`extensions/hfm-extension/entrypoints/player/`):**
+  - **"Open Media Player"** button added to `entrypoints/popup/`.
+  - `player.html`: Renders video frames to `<canvas>` (`putImageData`), plays PCM audio via a ring-buffered `AudioWorkletProcessor`, reports played audio frames back to drive `AudioClock`/scrubber sync, and provides HTML/CSS transport controls + `<input type="file">` drag-and-drop / File System Access API for local files.
   - **Browser runtime handling:** Resume `AudioContext` on user gesture (`audioCtx.resume()`), keep audio playback and frame draining decoupled from `requestAnimationFrame` so background tab throttling does not stall A/V sync, and verify Manifest V3 CSP in `wxt.config.ts` for `AudioWorkletProcessor`.
-  - **In-tab telemetry & error drawer (`player.html`):** Include a collapsible stats & log drawer showing live video FPS, ML inference latency / audio hop RTF, active execution backend/model, and streamed server errors so CPU vs. GPU performance can be compared directly in the browser.
+  - **In-tab telemetry & error drawer (`player.html`):** Collapsible stats & log drawer showing live video FPS, audio chunks, playback state, and streamed server errors.
   - **Video interception in `content.ts`:**
     - Generic `<video>` detector (`MutationObserver` + `play` listener / floating "Filter Video" badge) that pauses native playback and opens `player.html?url=<window.location.href>`.
     - Thin YouTube SPA handler (`yt-navigate-finish` on `/watch` and `/shorts/`, ignoring hover previews inside `ytd-video-preview`).
-- [ ] **Retire `crates/hfm-player`:**
-  - Once `/ws/media` + `player.html` reaches feature parity, remove `crates/hfm-player` from workspace `Cargo.toml` (the standalone desktop version remains preserved at tags `2026.12.26` and `archive/pre-unified-server`).
+- [x] **Retire `crates/hfm-player`:**
+  - Removed `crates/hfm-player` from workspace `Cargo.toml` (the standalone desktop version remains preserved at tags `2026.12.26` and `archive/pre-unified-server`).
 
 ---
 
@@ -95,10 +97,12 @@ Goal: Replace the placeholder detox model with a permissively licensed model cap
   - Document the new model and license in `THIRD_PARTY_LICENSES.md`.
 - [ ] **Wire `/ws/text` in `crates/hfm-server` and text DOM observer in `extensions/hfm-extension`:**
   - Connect `MutationObserver` text node batching on allowlisted sites to `/ws/text` (requiring per-launch auth token).
+  - Retire `extensions/hfm-text-filter` once text filtering is integrated into `extensions/hfm-extension`.
 
 ---
 
 ## 5. Performance, Memory, Packaging & Misc (`xtask`)
+- [ ] **Investigate ~30%+ idle-model CPU usage during video playback (`crates/hfm-media/src/oxide_source.rs`):** Verify whether `oxideav`'s `StreamDecoder` is actually selecting hardware decoding (`vaapi` / `vulkan-video` / `videotoolbox`) vs. falling back to CPU software decode, log the active decoder name, and profile `oxideav_pixfmt::convert` + nearest-neighbor scaling overhead.
 - [ ] **Verify OpenVINO graph optimization level (`crates/hfm-ml/src/config.rs`):**
   - Benchmark `GraphOptimizationLevel::Disable` vs. `GraphOptimizationLevel::Level1` for `ExecutionProvider::OpenVINO` (per OpenVINO recommendations) and update `default_optimization_level()` if latency or cold-start improves.
 - [ ] **Profile heap & RSS memory (~2+ GB):** Run `heaptrack` or `DHAT` on `hfm-server` (comparing idle daemon vs. Vision-only vs. Vision+Audio active) to identify what holds ~2+ GB RSS (OpenVINO compiled GPU contexts, `SlotPool`/`MediaBuffer` capacities, or `oxideav` buffers).
@@ -110,7 +114,7 @@ Goal: Replace the placeholder detox model with a permissively licensed model cap
   - Replace the Rust `tar` crate extraction with built-in system `tar -xzf` (available natively on Linux, macOS, and Windows 10+) so Intel's OpenVINO `.tgz` archives never fail on PAX/extended headers.
   - Host `dttnet_vocals.onnx` at a direct download URL so `xtask` fetches and caches it automatically on clean machines/CI without requiring a manual Python export first.
   - Note: If Apple `ld` hits symbol errors on `hfm-server` under `[profile.final-release]` (`lto = "fat"`), override `CARGO_PROFILE_FINAL_RELEASE_LTO=thin` on macOS.
-- [ ] **Workspace cleanup & full Clippy gate:** Remove unused dependencies left over from `crates/hfm-text-filter` -> `crates/hfm-server` and run `cargo clippy --workspace --all-targets -- -D warnings` after `crates/hfm-player` is retired.
+- [ ] **Workspace cleanup & full Clippy gate:** Remove unused dependencies left over from `crates/hfm-text-filter` -> `crates/hfm-server` and run `cargo clippy --workspace --all-targets -- -D warnings`.
 - [ ] **Debug ergonomics:** Enable `parking_lot` background deadlock detector in debug builds.
 - [ ] **Optional selective person blackout for webpage images (`/ws/image` + `content.ts`):** When `safe == false`, optionally return the `192×192` 1-bit segmentation mask (`4,608` bytes, avoiding full-res image round-trip bandwidth and `srcset` breakage) and composite a blackout mask overlay onto the native-resolution `<img>` in `content.ts`.
 
