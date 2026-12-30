@@ -1,12 +1,14 @@
 //! ONNX model packaging logic.
 
-use anyhow::{Result, bail};
+use anyhow::Result;
 use std::fs;
 use std::path::Path;
 
 use super::config::{CrateConfig, workspace_root};
 use super::download::{cache_dir, download_file, ensure_dir};
-use super::urls::{KIM_VOCAL_2_MODEL_URL, PPHUMANSEG_MODEL_URL, UVR_MDX_VOC_FT_MODEL_URL};
+use super::urls::{
+    DTTNET_VOCALS_MODEL_URL, KIM_VOCAL_2_MODEL_URL, PPHUMANSEG_MODEL_URL, UVR_MDX_VOC_FT_MODEL_URL,
+};
 
 fn install_downloaded_model(
     label: &str,
@@ -66,30 +68,25 @@ pub(super) fn prepare_models(config: &CrateConfig) -> Result<()> {
         &dist_models_dir,
     )?;
 
-    // --- DTTNet Vocals (locally exported via crates/hfm-ml/tools/export_dttnet_to_onnx.py) ---
+    // --- DTTNet Vocals (use local export if present, otherwise download from GitHub Releases) ---
     let dttnet_filename = "dttnet_vocals.onnx";
-    let dttnet_dest = dist_models_dir.join(dttnet_filename);
-    if !dttnet_dest.exists() {
-        let dev_model = workspace_root().join("models").join(dttnet_filename);
-        let cached_model = cache_dir.join(dttnet_filename);
+    let dev_model = workspace_root().join("models").join(dttnet_filename);
+    let dist_dttnet = dist_models_dir.join(dttnet_filename);
 
-        if dev_model.exists() {
-            fs::copy(&dev_model, &dttnet_dest)?;
-            println!(
-                "Copied DTTNet Vocals model from models/ to {}/",
-                dist_models_dir.display()
-            );
-        } else if cached_model.exists() {
-            fs::copy(&cached_model, &dttnet_dest)?;
-            println!(
-                "Copied cached DTTNet Vocals model to {}/",
-                dist_models_dir.display()
-            );
-        } else {
-            bail!(
-                "Missing {dttnet_filename}: export it first with `uv run crates/hfm-ml/tools/export_dttnet_to_onnx.py`"
-            );
-        }
+    if dev_model.exists() && !dist_dttnet.exists() {
+        fs::copy(&dev_model, &dist_dttnet)?;
+        println!(
+            "Copied local DTTNet Vocals model to {}/",
+            dist_models_dir.display()
+        );
+    } else {
+        install_downloaded_model(
+            "DTTNet Vocals",
+            dttnet_filename,
+            DTTNET_VOCALS_MODEL_URL,
+            &cache_dir,
+            &dist_models_dir,
+        )?;
     }
 
     Ok(())

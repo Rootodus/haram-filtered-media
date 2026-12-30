@@ -106,11 +106,11 @@ Goal: Replace the placeholder detox model with a permissively licensed model cap
 - [ ] **Profile heap & RSS memory (~2+ GB):** Run `heaptrack` or `DHAT` on `hfm-server` (comparing idle daemon vs. Vision-only vs. Vision+Audio active) to identify what holds ~2+ GB RSS (OpenVINO compiled GPU contexts, `SlotPool`/`MediaBuffer` capacities, or `oxideav` buffers).
 - [ ] **Evaluate `PPHumanSeg` INT8 quantization (`crates/hfm-ml`):** Benchmark `human_segmentation_pphumanseg_2023mar_int8.onnx` vs. FP32 across CPU (AVX2/VNNI) and GPU (OpenVINO / DirectML) for both latency and mask accuracy; also explore reducing non-human false positives (confidence thresholding / temporal smoothing).
 - [ ] **Future audio ML (`crates/hfm-ml::audio`):** Add female-to-male voice pitch/gender classification and conversion while passing male speech through untouched.
-- [] **Update & harden `xtask` (`xtask/src/pack/`):**
+- [x] **Update & harden `xtask` (`xtask/src/pack/`):**
   - [x] Replace `hfm-player` packaging config with `hfm-server` (building with `--features gui-subsystem` on Windows, bundling the GUI `hfm-server` launcher + `lib/hfm-server-core` with self-contained `data/` state, OpenVINO libraries on Linux, `yt-dlp` + `qjs`, ONNX models into `dist/hfm-server/` + archive, and separate unpacked + zipped Chrome/Firefox WXT extension bundles into `dist/`).
   - [x] Gate `needs_openvino` to `cfg!(target_os = "linux")` (matching `crates/hfm-ml/Cargo.toml` and `SessionConfig::video_default()`, since Windows uses DirectML and macOS uses CoreML).
   - [x] Replace the Rust `tar` crate extraction with built-in system `tar -xzf` (available natively on Linux, macOS, and Windows 10+) so Intel's OpenVINO `.tgz` archives never fail on PAX/extended headers.
-  - [ ] Host `dttnet_vocals.onnx` at a direct download URL so `xtask` fetches and caches it automatically on clean machines/CI without requiring a manual Python export first.
+  - [x] Host `dttnet_vocals.onnx` at a direct download URL so `xtask` fetches and caches it automatically on clean machines/CI without requiring a manual Python export first.
   - Note: If Apple `ld` hits symbol errors on `hfm-server` under `[profile.final-release]` (`lto = "fat"`), override `CARGO_PROFILE_FINAL_RELEASE_LTO=thin` on macOS.
 - [ ] **Workspace cleanup & full Clippy gate:** Remove unused dependencies left over from `crates/hfm-text-filter` -> `crates/hfm-server` and run `cargo clippy --workspace --all-targets -- -D warnings`.
 - [ ] **Debug ergonomics:** Enable `parking_lot` background deadlock detector in debug builds.

@@ -13,6 +13,8 @@ pub(super) const UVR_MDX_VOC_FT_MODEL_URL: &str =
     "https://huggingface.co/aaatmy/uvr-mdx-net-onnx/resolve/main/UVR-MDX-NET-Voc_FT.onnx";
 pub(super) const KIM_VOCAL_2_MODEL_URL: &str =
     "https://huggingface.co/aaatmy/uvr-mdx-net-onnx/resolve/main/Kim_Vocal_2.onnx";
+pub(super) const DTTNET_VOCALS_MODEL_URL: &str =
+    "https://github.com/Rootodus/haram-filtered-media/releases/download/models/dttnet_vocals.onnx";
 
 pub(super) fn openvino_url() -> Result<String> {
     let os = env::consts::OS;
