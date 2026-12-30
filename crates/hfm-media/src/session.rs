@@ -13,6 +13,7 @@ use crate::pts_offset::SyncState;
 use crossbeam_channel::{Receiver, Sender, bounded};
 use hfm_ml::VocalSepConfig;
 use std::sync::Arc;
+use std::sync::atomic::AtomicU64;
 use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
@@ -177,6 +178,8 @@ pub struct MediaSession {
     /// 2) `has_audio == true` and audio reaches EOS before video (prevents trailing speed-up).
     wall_anchor: Option<(Instant, u64)>,
     paused_wall_ns: u64,
+    audio_enqueued_frames: AtomicU64,
+    audio_played_frames: AtomicU64,
 }
 
 impl MediaSession {
@@ -261,6 +264,8 @@ impl MediaSession {
             sync_state: SyncState::new(),
             wall_anchor,
             paused_wall_ns: 0,
+            audio_enqueued_frames: AtomicU64::new(0),
+            audio_played_frames: AtomicU64::new(0),
         }
     }
 
@@ -321,6 +326,8 @@ impl MediaSession {
         self.sync_state.reset();
         self.audio_clock.seek_to(0);
         self.paused_wall_ns = clamped_target;
+        self.audio_enqueued_frames.store(0, Ordering::Release);
+        self.audio_played_frames.store(0, Ordering::Release);
 
         if !self.has_audio && self.playback_state() == PlaybackState::Playing {
             self.wall_anchor = Some((Instant::now(), clamped_target));
@@ -349,6 +356,8 @@ impl MediaSession {
 
     /// Advance the master audio clock when the client reports played audio frames.
     pub fn report_audio_played(&self, frames: usize) {
+        self.audio_played_frames
+            .fetch_add(frames as u64, Ordering::AcqRel);
         self.audio_clock.advance_by_frames(frames, SAMPLE_RATE);
     }
 
@@ -371,9 +380,14 @@ impl MediaSession {
             let (started, base_ns) = match self.wall_anchor {
                 Some(anchor) => anchor,
                 None => {
-                    let anchor = (Instant::now(), self.paused_wall_ns);
+                    let base = if self.has_audio && self.audio_clock.is_initialized() {
+                        self.audio_clock.now_ns()
+                    } else {
+                        self.paused_wall_ns
+                    };
+                    let anchor = (Instant::now(), base);
                     tracing::debug!(
-                        base_ms = self.paused_wall_ns / 1_000_000,
+                        base_ms = base / 1_000_000,
                         audio_clock_ms = self.audio_clock.now_ns() / 1_000_000,
                         audio_eos = self.is_audio_eos(),
                         video_eos = self.is_video_eos(),
@@ -403,6 +417,8 @@ impl MediaSession {
             if !self.audio_clock.is_initialized() {
                 self.audio_clock.set_base_pts(chunk.pts_ns);
             }
+            self.audio_enqueued_frames
+                .fetch_add((chunk.samples.len() / 2) as u64, Ordering::AcqRel);
             self.buffering.set(false);
             return Some(chunk);
         }
@@ -420,7 +436,8 @@ impl MediaSession {
         let clock_ns = self.current_clock_ns();
         let adjusted_pts = self.sync_state.adjust_pts(front_pts, clock_ns);
 
-        if adjusted_pts > clock_ns.saturating_add(VIDEO_EARLY_THRESHOLD_NS) as i64 {
+        let at_end = self.duration_ns > 0 && clock_ns >= self.duration_ns;
+        if !at_end && adjusted_pts > clock_ns.saturating_add(VIDEO_EARLY_THRESHOLD_NS) as i64 {
             return None;
         }
 
@@ -428,7 +445,17 @@ impl MediaSession {
     }
 
     pub fn is_audio_eos(&self) -> bool {
-        self.source_audio_eos.load(Ordering::Acquire) && self.processed_audio_rx.is_empty()
+        if !self.has_audio {
+            return true;
+        }
+        let demux_done =
+            self.source_audio_eos.load(Ordering::Acquire) && self.processed_audio_rx.is_empty();
+        if !demux_done {
+            return false;
+        }
+        let enqueued = self.audio_enqueued_frames.load(Ordering::Acquire);
+        let played = self.audio_played_frames.load(Ordering::Acquire);
+        played.saturating_add(2048) >= enqueued
     }
 
     pub fn is_video_eos(&self) -> bool {
