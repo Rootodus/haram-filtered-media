@@ -477,6 +477,7 @@ async fn pump_media_tick(
 
     if session.is_eos() && !*eos_sent {
         *eos_sent = true;
+        session.pause();
         return send_json(sender, &MediaServerMsg::Eos).await;
     }
 

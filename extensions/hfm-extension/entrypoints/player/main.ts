@@ -258,7 +258,11 @@ async function handleJsonServerMsg(msg: MediaServerMsg): Promise<void> {
       break;
 
     case "state":
-      statState.textContent = msg.buffering ? `${msg.state} (Buffering)` : msg.state;
+      if (msg.state === "Paused" && durationNs > 0 && msg.position_ns >= durationNs) {
+        statState.textContent = "Ended";
+      } else {
+        statState.textContent = msg.buffering ? `${msg.state} (Buffering)` : msg.state;
+      }
       isPlaying = msg.state === "Playing";
       playPauseBtn.textContent = isPlaying ? "Pause" : "Play";
       if (!isScrubbing && durationNs > 0) {

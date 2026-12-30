@@ -307,15 +307,23 @@ impl MediaSession {
     }
 
     pub fn seek(&mut self, delta: SeekDelta) -> Result<(), String> {
+        let before_ns = self.current_clock_ns();
+        let raw_target = (before_ns as i64).saturating_add(delta.to_i64());
+        let clamped_target = if self.duration_ns > 0 {
+            raw_target.clamp(0, self.duration_ns as i64) as u64
+        } else {
+            raw_target.max(0) as u64
+        };
+
         self.buffering.set(true);
         self.source_audio_eos
             .store(!self.has_audio, Ordering::Release);
         self.sync_state.reset();
         self.audio_clock.seek_to(0);
-        self.paused_wall_ns = 0;
+        self.paused_wall_ns = clamped_target;
 
         if !self.has_audio && self.playback_state() == PlaybackState::Playing {
-            self.wall_anchor = Some((Instant::now(), 0));
+            self.wall_anchor = Some((Instant::now(), clamped_target));
         } else {
             self.wall_anchor = None;
         }
@@ -347,23 +355,30 @@ impl MediaSession {
     /// Current playback position in nanoseconds (audio-driven, with monotonic
     /// wall-clock fallback when audio is absent or hits EOS before video).
     pub fn current_clock_ns(&mut self) -> u64 {
-        if self.playback_state() != PlaybackState::Playing {
-            return if self.has_audio && self.audio_clock.is_initialized() {
+        let raw_ns = if self.playback_state() != PlaybackState::Playing {
+            if self.has_audio && self.audio_clock.is_initialized() {
                 self.audio_clock.now_ns()
             } else {
                 self.paused_wall_ns
-            };
-        }
+            }
+        } else if self.has_audio && !self.is_audio_eos() {
+            if self.audio_clock.is_initialized() {
+                self.audio_clock.now_ns()
+            } else {
+                self.paused_wall_ns
+            }
+        } else {
+            let (started, base_ns) = *self
+                .wall_anchor
+                .get_or_insert_with(|| (Instant::now(), self.paused_wall_ns));
+            base_ns.saturating_add(started.elapsed().as_nanos() as u64)
+        };
 
-        if self.has_audio && !self.is_audio_eos() {
-            return self.audio_clock.now_ns();
+        if self.duration_ns > 0 {
+            raw_ns.min(self.duration_ns)
+        } else {
+            raw_ns
         }
-
-        // Anchor monotonic wall-clock on the first frame after audio EOS (or video-only start).
-        let (started, base_ns) = *self
-            .wall_anchor
-            .get_or_insert_with(|| (Instant::now(), self.audio_clock.now_ns()));
-        base_ns.saturating_add(started.elapsed().as_nanos() as u64)
     }
 
     /// Pull the next processed stereo PCM chunk ready for streaming to the client.
