@@ -16,10 +16,13 @@
 //!    (`Authorization: Bearer <token>` or `?token=<token>`). `GET /health` stays public.
 
 pub mod auth;
+pub mod cli;
+pub mod gui;
 pub mod protocol;
 pub mod server;
 pub mod setup;
 pub mod state;
+pub mod theme;
 pub mod workers;
 pub mod ws_image;
 pub mod ws_media;

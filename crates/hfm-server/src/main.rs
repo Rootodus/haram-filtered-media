@@ -2,23 +2,73 @@
 
 //! Control Panel and Headless Daemon entrypoint for `hfm-server`.
 
-mod cli;
-mod gui;
-mod theme;
-
 use eframe::egui;
-
-use crate::cli::{CliArgs, detect_lan_ip, format_bind_error};
-use crate::gui::ServerApp;
-use crate::theme::apply_theme;
-use hfm_server::auth::{load_or_generate_token, write_discovery_file};
+use hfm_server::auth::{
+    ServerMode, load_or_generate_token, read_running_instance, remove_own_pid_file,
+    write_discovery_file, write_pid_file,
+};
+use hfm_server::cli::{CliArgs, detect_lan_ip, format_bind_error};
+use hfm_server::gui::ServerApp;
 use hfm_server::server::run_server;
 use hfm_server::state::ServerState;
+use hfm_server::theme::apply_theme;
 
 #[global_allocator]
 static GLOBAL: mimalloc::MiMalloc = mimalloc::MiMalloc;
 
+struct PidFileGuard;
+
+impl PidFileGuard {
+    fn acquire(mode: ServerMode, port: u16) -> Self {
+        if let Some(existing) = read_running_instance() {
+            eprintln!(
+                "[SERVER] Another hfm-server instance is already running (PID {}, mode: {}).",
+                existing.pid,
+                existing.mode.label()
+            );
+            std::process::exit(1);
+        }
+        if let Err(e) = write_pid_file(mode, port) {
+            eprintln!("[SERVER] Warning: failed to write PID file: {e}");
+        }
+        Self
+    }
+}
+
+impl Drop for PidFileGuard {
+    fn drop(&mut self) {
+        remove_own_pid_file();
+    }
+}
+
+async fn shutdown_signal() {
+    let ctrl_c = async {
+        let _ = tokio::signal::ctrl_c().await;
+    };
+
+    #[cfg(unix)]
+    let terminate = async {
+        if let Ok(mut sig) =
+            tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate())
+        {
+            sig.recv().await;
+        } else {
+            std::future::pending::<()>().await;
+        }
+    };
+
+    #[cfg(not(unix))]
+    let terminate = std::future::pending::<()>();
+
+    tokio::select! {
+        _ = ctrl_c => {}
+        _ = terminate => {}
+    }
+}
+
 fn run_daemon(lan_mode: bool, port: u16) {
+    let _pid_guard = PidFileGuard::acquire(ServerMode::Daemon, port);
+
     let token = load_or_generate_token();
     let state = ServerState::new(token.clone());
     let bind_ip = if lan_mode { "0.0.0.0" } else { "127.0.0.1" };
@@ -40,9 +90,17 @@ fn run_daemon(lan_mode: bool, port: u16) {
                 eprintln!("[SERVER] {}", format_bind_error(&addr, port, &e));
                 std::process::exit(1);
             });
-        if let Err(e) = run_server(state, listener).await {
-            eprintln!("[SERVER] Fatal error: {e}");
-            std::process::exit(1);
+
+        tokio::select! {
+            res = run_server(state, listener) => {
+                if let Err(e) = res {
+                    eprintln!("[SERVER] Fatal error: {e}");
+                    std::process::exit(1);
+                }
+            }
+            _ = shutdown_signal() => {
+                println!("\n[SERVER] Shutting down...");
+            }
         }
     });
 }
@@ -62,6 +120,8 @@ fn main() -> Result<(), eframe::Error> {
         run_daemon(cli.lan_mode, cli.port);
         return Ok(());
     }
+
+    let _pid_guard = PidFileGuard::acquire(ServerMode::Gui, cli.port);
 
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()

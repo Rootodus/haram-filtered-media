@@ -1,22 +1,19 @@
 //! `eframe` GUI control panel for `hfm-server`.
 
-use std::sync::Arc;
-use std::thread;
-use std::time::{Duration, Instant};
-
-use crossbeam_channel::{Receiver, bounded};
-use eframe::egui::{self, CentralPanel, ScrollArea, Ui};
-use tokio::sync::oneshot;
-
-use hfm_server::auth::{load_or_generate_token, write_discovery_file};
-use hfm_server::server::run_server;
-use hfm_server::state::ServerState;
-
+use crate::auth::{load_or_generate_token, write_discovery_file};
 use crate::cli::{detect_lan_ip, format_bind_error};
+use crate::server::run_server;
+use crate::state::ServerState;
 use crate::theme::{
     ACCENT_DANGER, ACCENT_PRIMARY, STATUS_ERR_BG, STATUS_ERR_FG, STATUS_IDLE_BG, STATUS_IDLE_FG,
     STATUS_OK_BG, STATUS_OK_FG, card_frame,
 };
+use crossbeam_channel::{Receiver, bounded};
+use eframe::egui::{self, CentralPanel, ScrollArea, Ui};
+use std::sync::Arc;
+use std::thread;
+use std::time::{Duration, Instant};
+use tokio::sync::oneshot;
 
 enum ServerStatus {
     Running(String),
@@ -36,7 +33,7 @@ struct ServerConnection {
     handle: thread::JoinHandle<()>,
 }
 
-pub(crate) struct ServerApp {
+pub struct ServerApp {
     ui_state: UiServerState,
     port: u16,
     lan_mode: bool,
@@ -50,7 +47,7 @@ pub(crate) struct ServerApp {
 }
 
 impl ServerApp {
-    pub(crate) fn new(lan_mode: bool, port: u16) -> Self {
+    pub fn new(lan_mode: bool, port: u16) -> Self {
         let token = load_or_generate_token();
         let state = ServerState::new(token);
         Self {

@@ -2,16 +2,16 @@
 
 use std::net::{IpAddr, UdpSocket};
 
-pub(crate) const DEFAULT_PORT: u16 = 8377;
+pub const DEFAULT_PORT: u16 = 8377;
 
-pub(crate) struct CliArgs {
+pub struct CliArgs {
     pub lan_mode: bool,
     pub daemon_mode: bool,
     pub port: u16,
 }
 
 impl CliArgs {
-    pub(crate) fn parse() -> Self {
+    pub fn parse() -> Self {
         let mut lan_mode = false;
         let mut daemon_mode = false;
         let mut port = DEFAULT_PORT;
@@ -64,7 +64,7 @@ fn parse_port(val: &str) -> u16 {
     })
 }
 
-pub(crate) fn format_bind_error(addr: &str, port: u16, err: &std::io::Error) -> String {
+pub fn format_bind_error(addr: &str, port: u16, err: &std::io::Error) -> String {
     if err.kind() == std::io::ErrorKind::AddrInUse {
         format!("Port {port} is already in use ({addr}). Stop the other server or pass --port.")
     } else {
@@ -73,7 +73,7 @@ pub(crate) fn format_bind_error(addr: &str, port: u16, err: &std::io::Error) -> 
 }
 
 /// Detect the host's primary LAN IPv4 address without sending network traffic.
-pub(crate) fn detect_lan_ip() -> Option<IpAddr> {
+pub fn detect_lan_ip() -> Option<IpAddr> {
     let socket = UdpSocket::bind("0.0.0.0:0").ok()?;
     socket.connect("8.8.8.8:80").ok()?;
     Some(socket.local_addr().ok()?.ip())

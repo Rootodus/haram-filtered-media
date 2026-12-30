@@ -2,14 +2,14 @@
 
 use eframe::egui;
 
-pub(crate) const ACCENT_PRIMARY: egui::Color32 = egui::Color32::from_rgb(88, 101, 242);
-pub(crate) const ACCENT_DANGER: egui::Color32 = egui::Color32::from_rgb(185, 55, 65);
-pub(crate) const STATUS_OK_FG: egui::Color32 = egui::Color32::from_rgb(110, 231, 155);
-pub(crate) const STATUS_OK_BG: egui::Color32 = egui::Color32::from_rgb(24, 58, 42);
-pub(crate) const STATUS_ERR_FG: egui::Color32 = egui::Color32::from_rgb(252, 130, 130);
-pub(crate) const STATUS_ERR_BG: egui::Color32 = egui::Color32::from_rgb(68, 28, 32);
-pub(crate) const STATUS_IDLE_FG: egui::Color32 = egui::Color32::from_rgb(190, 196, 212);
-pub(crate) const STATUS_IDLE_BG: egui::Color32 = egui::Color32::from_rgb(38, 41, 52);
+pub const ACCENT_PRIMARY: egui::Color32 = egui::Color32::from_rgb(88, 101, 242);
+pub const ACCENT_DANGER: egui::Color32 = egui::Color32::from_rgb(185, 55, 65);
+pub const STATUS_OK_FG: egui::Color32 = egui::Color32::from_rgb(110, 231, 155);
+pub const STATUS_OK_BG: egui::Color32 = egui::Color32::from_rgb(24, 58, 42);
+pub const STATUS_ERR_FG: egui::Color32 = egui::Color32::from_rgb(252, 130, 130);
+pub const STATUS_ERR_BG: egui::Color32 = egui::Color32::from_rgb(68, 28, 32);
+pub const STATUS_IDLE_FG: egui::Color32 = egui::Color32::from_rgb(190, 196, 212);
+pub const STATUS_IDLE_BG: egui::Color32 = egui::Color32::from_rgb(38, 41, 52);
 
 const CANVAS_BG: egui::Color32 = egui::Color32::from_rgb(19, 21, 27);
 const CARD_BG: egui::Color32 = egui::Color32::from_rgb(27, 30, 39);
@@ -19,7 +19,7 @@ const CONTROL_HOVER: egui::Color32 = egui::Color32::from_rgb(50, 55, 70);
 const CONTROL_ACTIVE: egui::Color32 = egui::Color32::from_rgb(64, 70, 88);
 const CONTROL_BORDER: egui::Color32 = egui::Color32::from_rgb(86, 93, 118);
 
-pub(crate) fn apply_theme(ctx: &egui::Context) {
+pub fn apply_theme(ctx: &egui::Context) {
     ctx.set_theme(egui::Theme::Dark);
     ctx.set_pixels_per_point(1.15);
 
@@ -85,7 +85,7 @@ pub(crate) fn apply_theme(ctx: &egui::Context) {
     ctx.set_style_of(egui::Theme::Dark, style);
 }
 
-pub(crate) fn card_frame() -> egui::Frame {
+pub fn card_frame() -> egui::Frame {
     egui::Frame::NONE
         .fill(CARD_BG)
         .stroke(egui::Stroke::new(1.0, CARD_BORDER))
