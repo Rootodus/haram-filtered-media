@@ -213,9 +213,8 @@ button {
   color: #b4bad0;
 }
 
-.drawer summary {
-  cursor: pointer;
-  user-select: none;
+.drawer.hidden {
+  display: none;
 }
 
 .stats-grid {

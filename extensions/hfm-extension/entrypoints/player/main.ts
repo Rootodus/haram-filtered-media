@@ -100,7 +100,7 @@ const filterVisionCheckbox = requireEl<HTMLInputElement>("filter-vision");
 const filterAudioCheckbox = requireEl<HTMLInputElement>("filter-audio");
 const toggleDrawerBtn = requireEl<HTMLButtonElement>("toggle-drawer-btn");
 const fullscreenBtn = requireEl<HTMLButtonElement>("fullscreen-btn");
-const telemetryDrawer = requireEl<HTMLDetailsElement>("telemetry-drawer");
+const telemetryDrawer = requireEl<HTMLElement>("telemetry-drawer");
 
 const statFps = requireEl<HTMLElement>("stat-fps");
 const statAudio = requireEl<HTMLElement>("stat-audio");
@@ -323,7 +323,7 @@ async function handleJsonServerMsg(msg: MediaServerMsg): Promise<void> {
 
     case "error":
       appendLog(msg.message);
-      telemetryDrawer.open = true;
+      telemetryDrawer.classList.remove("hidden");
       break;
   }
 }
@@ -555,7 +555,7 @@ filterAudioCheckbox.addEventListener("change", () => {
 });
 
 toggleDrawerBtn.addEventListener("click", () => {
-  telemetryDrawer.open = !telemetryDrawer.open;
+  telemetryDrawer.classList.toggle("hidden");
 });
 
 fullscreenBtn.addEventListener("click", () => {
