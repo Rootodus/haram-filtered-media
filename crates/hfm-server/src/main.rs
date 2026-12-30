@@ -324,7 +324,13 @@ fn run_daemon(lan_mode: bool, port: u16) {
 }
 
 fn main() -> Result<(), eframe::Error> {
-    env_logger::init();
+    tracing_subscriber::fmt()
+        .with_env_filter(
+            tracing_subscriber::EnvFilter::try_from_default_env().unwrap_or_else(|_| {
+                tracing_subscriber::EnvFilter::new("hfm_server=info,hfm_media=info")
+            }),
+        )
+        .init();
     let args: Vec<String> = std::env::args().skip(1).collect();
     let lan_mode = args.iter().any(|a| a == "--lan");
     let daemon_mode = args.iter().any(|a| a == "--daemon");
