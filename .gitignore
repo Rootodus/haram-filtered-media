@@ -10,6 +10,8 @@ mutants.out/
 mutants.out.old/
 .cargo/*
 !.cargo/config.toml
+data/
+!banned_words.txt
 *.exe
 *.safetensors
 *.bin
