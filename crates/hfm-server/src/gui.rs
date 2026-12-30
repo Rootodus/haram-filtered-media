@@ -36,7 +36,7 @@ struct ServerConnection {
     handle: thread::JoinHandle<()>,
 }
 
-pub struct ServerApp {
+pub(crate) struct ServerApp {
     ui_state: UiServerState,
     port: u16,
     lan_mode: bool,
@@ -50,7 +50,7 @@ pub struct ServerApp {
 }
 
 impl ServerApp {
-    pub fn new(lan_mode: bool, port: u16) -> Self {
+    pub(crate) fn new(lan_mode: bool, port: u16) -> Self {
         let token = load_or_generate_token();
         let state = ServerState::new(token);
         Self {
