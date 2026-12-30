@@ -2374,7 +2374,6 @@ dependencies = [
  "crossbeam-channel",
  "dirs",
  "eframe",
- "egui",
  "futures-util",
  "getrandom 0.4.4",
  "hfm-media",
