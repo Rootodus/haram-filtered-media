@@ -104,3 +104,20 @@ Goal: Replace the placeholder detox model with a permissively licensed model cap
   - Note: If Apple `ld` hits symbol errors on `hfm-server` under `[profile.final-release]` (`lto = "fat"`), override `CARGO_PROFILE_FINAL_RELEASE_LTO=thin` on macOS.
 - [ ] **Debug ergonomics:** Enable `parking_lot` background deadlock detector in debug builds.
 - [ ] **Optional selective person blackout for webpage images (`/ws/image` + `content.ts`):** When `safe == false`, optionally return the `192×192` 1-bit segmentation mask (`4,608` bytes, avoiding full-res image round-trip bandwidth and `srcset` breakage) and composite a blackout mask overlay onto the native-resolution `<img>` in `content.ts`.
+
+---
+
+## AI Context Handoff Protocol (Repomix)
+When wrapping up a task, hitting context limits, or handing off to a new chat session:
+1. Update the checkboxes (`[x]`) and any relevant architectural notes in `TODO.md` first.
+2. End your response with a **Next Chat Handoff** block containing:
+   - A 2–3 sentence summary of what was just completed and the exact next task to tackle.
+   - A single copy-pasteable `npx repomix` command scoped **only** to `TODO.md`, `SEMANTICS.md` (if invariant/pipeline rules apply), and the specific files/crates needed for the next task.
+
+**Repomix CLI Rules (Strictly Follow):**
+- **Always pass `-c repomix.clean.json`:** Do **not** run bare `npx repomix --include ...`, because Repomix concatenates CLI `--include` and `-i` arrays with the default `repomix.config.json` instead of overriding them. `repomix.clean.json` provides a clean slate (XML output + `.gitignore` only).
+- **Keep `--include` tight:** List comma-separated paths/globs for only the files relevant to the upcoming task (e.g., `TODO.md,crates/hfm-media/src/**`).
+- **Command Template:**
+  ```bash
+  npx repomix -c repomix.clean.json --include "TODO.md,<target-files-or-globs>"
+  ```
