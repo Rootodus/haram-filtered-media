@@ -24,21 +24,21 @@ tempfile = "3.27.0"
 crossbeam = "0.8.5"
 crossbeam-channel = "0.5.17"
 parking_lot = "0.13.0"
-thiserror = "2.0.24"
+thiserror = "2.0.27"
 tokenizers = { version = "1.0.1", default-features = false, features = [
     "bpe",
     "convert",
     "regex",
 ] }
-tokio = "1.55.0"
+tokio = "1.55.1"
 axum = "0.8.9"
 futures-util = "0.3.34"
 serde = "1.0.230"
 regex = "1.13.2"
 tower-http = "0.7.1"
-oxideav = "0.0.7"
+oxideav = "0.0.8"
 # hwaccel has a bug that that had to be removed here
-oxideav-meta = { version = "0.0.5", default-features = false, features = [
+oxideav-meta = { version = "0.0.8", default-features = false, features = [
     "source",
     "http",
     "audio-filter",
@@ -61,7 +61,7 @@ oxideav-meta = { version = "0.0.5", default-features = false, features = [
     "vorbis",
     "ac3",
 ] }
-oxideav-pixfmt = "0.1.14"
+oxideav-pixfmt = "0.1.16"
 realfft = "3.5.1"
 tracing = "0.1.45"
 tracing-subscriber = { version = "0.3.24", features = ["env-filter"] }
@@ -72,10 +72,10 @@ hdrhistogram = "7.6.0"
 loom = "0.7.3"
 proptest = "1.12.0"
 static_assertions = "1.1.0"
-reqwest = "0.13.5"
+reqwest = "0.13.6"
 zip = "9.10.1"
 tar = "0.4.47"
-flate2 = "1.1.11"
+flate2 = "1.2.0"
 walkdir = "3.1.1"
 tokio-tungstenite = "0.30.0"
 dirs = "7.0.0"
