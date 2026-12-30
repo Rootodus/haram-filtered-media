@@ -35,7 +35,6 @@ serde = "1.0.230"
 regex = "1.13.2"
 tower-http = "0.7.1"
 oxideav = "0.0.8"
-# hwaccel has a bug that that had to be removed here
 oxideav-meta = { version = "0.0.8", default-features = false, features = [
     "source",
     "http",
