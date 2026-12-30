@@ -26,6 +26,7 @@ pub async fn ws_image_handler(
 }
 
 async fn handle_image_socket(socket: WebSocket, state: Arc<ServerState>) {
+    let _client_guard = ServerState::track_image_client(&state);
     let (mut sender, mut receiver) = socket.split();
 
     while let Some(Ok(msg)) = receiver.next().await {

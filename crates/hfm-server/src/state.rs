@@ -3,8 +3,10 @@
 use std::collections::VecDeque;
 use std::path::Path;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 
 use anyhow::Result;
+use hfm_ml::{ExecutionProvider, SessionConfig};
 use parking_lot::{Mutex, RwLock};
 use tokio::sync::Mutex as AsyncMutex;
 
@@ -14,6 +16,42 @@ use crate::workers::{TextWorker, VisionWorker};
 
 const MAX_LOG_LINES: usize = 200;
 
+/// RAII guard that decrements active `/ws/image` clients on drop.
+pub struct ImageClientGuard(Arc<ServerState>);
+
+impl Drop for ImageClientGuard {
+    fn drop(&mut self) {
+        self.0.image_clients.fetch_sub(1, Ordering::AcqRel);
+    }
+}
+
+/// RAII guard that decrements active `/ws/media` clients on drop.
+pub struct MediaClientGuard(Arc<ServerState>);
+
+impl Drop for MediaClientGuard {
+    fn drop(&mut self) {
+        self.0.media_clients.fetch_sub(1, Ordering::AcqRel);
+    }
+}
+
+/// RAII guard that releases the single-session `/ws/media` lock on drop.
+pub struct MediaSessionGuard(Arc<ServerState>);
+
+impl Drop for MediaSessionGuard {
+    fn drop(&mut self) {
+        self.0.media_active.store(false, Ordering::Release);
+    }
+}
+
+fn format_provider(provider: &ExecutionProvider) -> String {
+    match provider {
+        ExecutionProvider::Cpu => "CPU".to_string(),
+        ExecutionProvider::DirectML => "DirectML".to_string(),
+        ExecutionProvider::OpenVINO { device } => format!("OpenVINO ({device})"),
+        ExecutionProvider::CoreML => "CoreML".to_string(),
+    }
+}
+
 pub struct ServerState {
     pub token: String,
     pub vision: RwLock<Option<VisionWorker>>,
@@ -21,6 +59,9 @@ pub struct ServerState {
     pub text: RwLock<Option<TextWorker>>,
     pub text_init_lock: AsyncMutex<()>,
     pub audio_enabled: RwLock<bool>,
+    pub image_clients: AtomicUsize,
+    pub media_clients: AtomicUsize,
+    pub media_active: AtomicBool,
     pub logs: Mutex<VecDeque<String>>,
 }
 
@@ -33,8 +74,44 @@ impl ServerState {
             text: RwLock::new(None),
             text_init_lock: AsyncMutex::new(()),
             audio_enabled: RwLock::new(false),
+            image_clients: AtomicUsize::new(0),
+            media_clients: AtomicUsize::new(0),
+            media_active: AtomicBool::new(false),
             logs: Mutex::new(VecDeque::with_capacity(MAX_LOG_LINES)),
         })
+    }
+
+    pub fn track_image_client(state: &Arc<Self>) -> ImageClientGuard {
+        state.image_clients.fetch_add(1, Ordering::AcqRel);
+        ImageClientGuard(Arc::clone(state))
+    }
+
+    pub fn track_media_client(state: &Arc<Self>) -> MediaClientGuard {
+        state.media_clients.fetch_add(1, Ordering::AcqRel);
+        MediaClientGuard(Arc::clone(state))
+    }
+
+    pub fn try_acquire_media_session(state: &Arc<Self>) -> Option<MediaSessionGuard> {
+        state
+            .media_active
+            .compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire)
+            .ok()
+            .map(|_| MediaSessionGuard(Arc::clone(state)))
+    }
+
+    pub fn active_client_counts(&self) -> (usize, usize) {
+        (
+            self.image_clients.load(Ordering::Acquire),
+            self.media_clients.load(Ordering::Acquire),
+        )
+    }
+
+    pub fn vision_backend_label() -> String {
+        format_provider(&SessionConfig::video_default().provider)
+    }
+
+    pub fn audio_backend_label() -> String {
+        format_provider(&SessionConfig::audio_default().provider)
     }
 
     pub fn push_log(&self, line: impl Into<String>) {

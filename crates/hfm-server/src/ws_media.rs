@@ -506,7 +506,21 @@ async fn pump_media_tick(
 }
 
 async fn handle_media_socket(socket: WebSocket, state: Arc<ServerState>, is_loopback: bool) {
+    let _client_guard = ServerState::track_media_client(&state);
     let (mut sender, mut receiver) = socket.split();
+
+    let Some(_media_guard) = ServerState::try_acquire_media_session(&state) else {
+        let _ = send_json(
+            &mut sender,
+            &MediaServerMsg::Error {
+                message: "Another media player session is already active. Close the other player tab first.".to_string(),
+            },
+        )
+        .await;
+        let _ = sender.close().await;
+        return;
+    };
+
     let (range_tx, mut range_rx) = mpsc::unbounded_channel::<PendingRangeCmd>();
     let pending_ranges: Arc<Mutex<HashMap<u64, oneshot::Sender<Result<Vec<u8>, String>>>>> =
         Arc::new(Mutex::new(HashMap::new()));
