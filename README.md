@@ -1,17 +1,38 @@
-Haram-Filtered Media: Locally filter haram content from web images, video/audio, and text using on-device ONNX models (currently in active development).
+# Haram-Filtered Media
 
-## Architecture (In Transition)
-The project is migrating from standalone apps into **one unified Rust server** paired with **one browser extension**, allowing you to browse websites normally while running hardware-accelerated ML filtering locally (or over your local network for mobile devices):
+Locally filter haram content from web images, video/audio, and text using on-device ONNX models.
 
-- **`crates/hfm-ml`** (WIP): Shared ONNX Runtime session management, execution providers (CPU, DirectML, OpenVINO, CoreML), unified filter traits, and model implementations (vision, audio, text).
-- **`crates/hfm-media`** (WIP): Real-time audio/video demuxing, decoding (`oxideav`), `yt-dlp` stream resolution, and ML pipeline orchestration.
-- **`crates/hfm-text-filter` → `crates/hfm-server`** (WIP): Localhost/LAN WebSocket server and `eframe` control panel serving image, video/audio, and text filtering endpoints.
-- **`extensions/hfm-text-filter` → `extensions/hfm-extension`** (WIP): Unified WXT browser extension for inline webpage image/text filtering and in-tab filtered media playback.
-- **`xtask`** (WIP): Build and packaging tool for downloading ONNX models, runtimes, and creating release bundles.
+## Architecture
 
-> **Note on `crates/hfm-player`:** The standalone `egui`/`wgpu` desktop media player is being retired in favor of the unified server + browser extension tab player. Pre-built desktop binaries for the final standalone version are available under the **`2026.12.26`** GitHub Release (and preserved in Git at tag `archive/pre-unified-server`).
+The project consists of **one unified Rust server (`hfm-server`)** paired with **one browser extension (`hfm-extension`)**, allowing you to browse websites normally while running hardware-accelerated ML filtering locally (or over your local network for mobile/secondary devices):
+
+- **`crates/hfm-ml`**: Shared ONNX Runtime session management, hardware execution providers (DirectML on Windows, OpenVINO on Linux, CoreML on Apple, plus CPU), unified filter traits, and model implementations (vision, audio, text).
+- **`crates/hfm-media`**: Real-time audio/video demuxing and decoding (`oxideav`), `yt-dlp` + QuickJS stream resolution, A/V clock synchronization, and ML pipeline orchestration.
+- **`crates/hfm-server`**: Self-contained localhost/LAN WebSocket server, `eframe` GUI launcher and control panel (plus `--daemon` headless mode), serving `/ws/image`, `/ws/media`, and `/ws/text`.
+- **`extensions/hfm-extension`**: WXT Manifest V3 browser extension (Chrome & Firefox) providing zero-flash inline webpage image filtering and an in-tab filtered video/audio player (`player.html`) with Web Audio PCM playback. *(Text filtering is currently in development.)*
+- **`xtask`**: Build and packaging tool that downloads ONNX models, runtimes, and `yt-dlp`/`qjs`, and bundles release archives for `hfm-server` and the Chrome/Firefox extensions into `dist/`.
+
+> **Legacy Standalone Desktop Player:** The former `egui`/`wgpu` desktop media player (`crates/hfm-player`) has been retired in favor of the unified server + browser extension player. Pre-built binaries for its final standalone release remain available under the **`2026.12.26`** GitHub Release (and in Git at tag `archive/pre-unified-server`).
+
+## Building & Packaging
+
+### Build Release Bundles (`dist/`)
+```bash
+cargo xtask
+```
+This builds `hfm-server` (with `--profile final-release`), downloads required ONNX models and runtimes, packages `dist/hfm-server/` + archive, and builds both Chrome and Firefox WXT extensions into `dist/`.
+
+### Run in Development
+```bash
+# Start the server GUI control panel (or pass --daemon / --lan / --port <PORT>)
+cargo run -p hfm-server
+
+# Build the browser extension for development
+cd extensions/hfm-extension && npm install && npm run dev
+```
 
 ## License
+
 Licensed under either of:
 
 - Apache License, Version 2.0 ([LICENSE-APACHE](LICENSE-APACHE))
@@ -22,6 +43,7 @@ at your option.
 Bundled third-party runtimes, tools, and ONNX models are documented in [`THIRD_PARTY_LICENSES.md`](THIRD_PARTY_LICENSES.md).
 
 ### Contribution
+
 Unless you explicitly state otherwise, any contribution intentionally submitted
 for inclusion in this project by you, as defined in the Apache-2.0 license,
 shall be dual licensed as above, without any additional terms or conditions.
