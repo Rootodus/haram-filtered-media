@@ -1,5 +1,7 @@
 //! Control Panel and Headless Daemon for `hfm-server`.
 
+#![cfg_attr(all(windows, feature = "gui-subsystem"), windows_subsystem = "windows")]
+
 use std::net::{IpAddr, UdpSocket};
 use std::sync::Arc;
 use std::thread;
@@ -14,6 +16,74 @@ use hfm_server::state::ServerState;
 
 #[global_allocator]
 static GLOBAL: mimalloc::MiMalloc = mimalloc::MiMalloc;
+
+const DEFAULT_PORT: u16 = 8377;
+
+struct CliArgs {
+    lan_mode: bool,
+    daemon_mode: bool,
+    port: u16,
+}
+
+fn parse_cli_args() -> CliArgs {
+    let mut lan_mode = false;
+    let mut daemon_mode = false;
+    let mut port = DEFAULT_PORT;
+
+    let mut args = std::env::args().skip(1);
+    while let Some(arg) = args.next() {
+        match arg.as_str() {
+            "--lan" => lan_mode = true,
+            "--daemon" => daemon_mode = true,
+            "--port" => {
+                let val = args.next().unwrap_or_else(|| {
+                    eprintln!("Error: --port requires a port number (e.g. --port 8377)");
+                    std::process::exit(2);
+                });
+                port = val.parse::<u16>().unwrap_or_else(|_| {
+                    eprintln!("Error: invalid port '{val}'");
+                    std::process::exit(2);
+                });
+            }
+            s if s.starts_with("--port=") => {
+                let val = &s["--port=".len()..];
+                port = val.parse::<u16>().unwrap_or_else(|_| {
+                    eprintln!("Error: invalid port '{val}'");
+                    std::process::exit(2);
+                });
+            }
+            "--help" | "-h" => {
+                println!(
+                    "Usage: hfm-server [OPTIONS]\n\n\
+                     Options:\n  \
+                       --port <PORT>   Listen port (default: {DEFAULT_PORT})\n  \
+                       --lan           Bind to 0.0.0.0 for LAN/mobile access\n  \
+                       --daemon        Run headless without the GUI control panel\n  \
+                       -h, --help      Print this help message"
+                );
+                std::process::exit(0);
+            }
+            other => {
+                eprintln!("Unknown argument: {other} (try --help)");
+                std::process::exit(2);
+            }
+        }
+    }
+
+    CliArgs {
+        lan_mode,
+        daemon_mode,
+        port,
+    }
+}
+
+fn format_bind_error(addr: &str, port: u16, err: &std::io::Error) -> String {
+    if err.kind() == std::io::ErrorKind::AddrInUse {
+        format!("Port {port} is already in use ({addr}). Stop the other server or pass --port.")
+    } else {
+        format!("Failed to bind {addr}: {err}")
+    }
+}
 
 enum ServerStatus {
     Running(String),
@@ -41,20 +111,24 @@ struct ServerApp {
     connection: Option<ServerConnection>,
     show_logs: bool,
     token_copied_until: Option<std::time::Instant>,
+    confirm_close: bool,
+    force_close: bool,
 }
 
 impl ServerApp {
-    fn new(lan_mode: bool) -> Self {
+    fn new(lan_mode: bool, port: u16) -> Self {
         let token = load_or_generate_token();
         let state = ServerState::new(token);
         Self {
             ui_state: UiServerState::Stopped,
-            port: 8377,
+            port,
             lan_mode,
             state,
             connection: None,
             show_logs: false,
             token_copied_until: None,
+            confirm_close: false,
+            force_close: false,
         }
     }
 
@@ -85,7 +159,7 @@ impl ServerApp {
                         Ok(l) => l,
                         Err(e) => {
                             let _ = status_tx
-                                .send(ServerStatus::Error(format!("Failed to bind {addr}: {e}")));
+                                .send(ServerStatus::Error(format_bind_error(&addr, port, &e)));
                             return;
                         }
                     };
@@ -280,12 +354,53 @@ impl ServerApp {
             }
         });
     }
+
+    fn handle_close_request(&mut self, ui: &mut Ui) {
+        let is_running = matches!(self.ui_state, UiServerState::Running(_));
+        let (img_clients, media_clients) = self.state.active_client_counts();
+
+        if ui.input(|i| i.viewport().close_requested()) && !self.force_close && is_running {
+            ui.ctx()
+                .send_viewport_cmd(egui::ViewportCommand::CancelClose);
+            self.confirm_close = true;
+            ui.ctx().request_repaint();
+        }
+
+        if self.confirm_close {
+            egui::Window::new("Server Still Running")
+                .collapsible(false)
+                .resizable(false)
+                .anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0])
+                .show(ui.ctx(), |ui| {
+                    ui.label("The server is currently running.");
+                    if img_clients + media_clients > 0 {
+                        ui.label(format!(
+                            "Active WebSockets: {img_clients} image, {media_clients} media."
+                        ));
+                    }
+                    ui.label("Closing this window will stop all browser filtering.");
+                    ui.add_space(8.0);
+                    ui.horizontal(|ui| {
+                        if ui.button("Cancel").clicked() {
+                            self.confirm_close = false;
+                        }
+                        if ui.button("Stop & Close").clicked() {
+                            self.confirm_close = false;
+                            self.stop_server();
+                            self.force_close = true;
+                            ui.ctx().send_viewport_cmd(egui::ViewportCommand::Close);
+                        }
+                    });
+                });
+        }
+    }
 }
 
 impl eframe::App for ServerApp {
     fn ui(&mut self, ui: &mut Ui, _frame: &mut eframe::Frame) {
         self.poll_status();
-        if matches!(self.ui_state, UiServerState::Running(_)) {
+        self.handle_close_request(ui);
+        if matches!(self.ui_state, UiServerState::Running(_)) || self.confirm_close {
             ui.ctx()
                 .request_repaint_after(std::time::Duration::from_millis(200));
         }
@@ -318,7 +433,10 @@ fn run_daemon(lan_mode: bool, port: u16) {
     rt.block_on(async move {
         let listener = tokio::net::TcpListener::bind(&addr)
             .await
-            .unwrap_or_else(|e| panic!("Failed to bind {addr}: {e}"));
+            .unwrap_or_else(|e| {
+                eprintln!("[SERVER] {}", format_bind_error(&addr, port, &e));
+                std::process::exit(1);
+            });
         if let Err(e) = run_server(state, listener).await {
             eprintln!("[SERVER] Fatal error: {e}");
             std::process::exit(1);
@@ -334,12 +452,11 @@ fn main() -> Result<(), eframe::Error> {
             }),
         )
         .init();
-    let args: Vec<String> = std::env::args().skip(1).collect();
-    let lan_mode = args.iter().any(|a| a == "--lan");
-    let daemon_mode = args.iter().any(|a| a == "--daemon");
 
-    if daemon_mode {
-        run_daemon(lan_mode, 8377);
+    let cli = parse_cli_args();
+
+    if cli.daemon_mode {
+        run_daemon(cli.lan_mode, cli.port);
         return Ok(());
     }
 
@@ -353,6 +470,6 @@ fn main() -> Result<(), eframe::Error> {
     eframe::run_native(
         "hfm-server",
         options,
-        Box::new(move |_cc| Ok(Box::new(ServerApp::new(lan_mode)))),
+        Box::new(move |_cc| Ok(Box::new(ServerApp::new(cli.lan_mode, cli.port)))),
     )
 }
