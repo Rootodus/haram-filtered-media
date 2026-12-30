@@ -18,6 +18,7 @@
     "customPatterns": [
       "**/models/**",
       "**/tools/**",
+      "**/data/**",
       "**/assets/**",
       "**/public/**",
       "**/package-lock.json",
