@@ -38,29 +38,24 @@ Goal: Evolve `crates/hfm-text-filter` into `crates/hfm-server` and `extensions/h
 - [x] **Single shared Vision worker with priority channels (`crates/hfm-server`):** Share one `PeopleSegFilter` across `/ws/media` (high-priority `video_tx`) and `/ws/image` (normal-priority `image_tx`) via `select_biased!`, always draining `video_tx` before `image_tx`, with single-flight auto-load on first request.
 - [x] **Network & CLI launch modes (`crates/hfm-server/src/main.rs`):** Default bind `127.0.0.1:8377`, opt-in `--lan` CLI flag / UI toggle to bind `0.0.0.0:8377` and display the host's LAN IP (`http://192.168.x.x:8377`), plus `--daemon` CLI flag for headless mode without `eframe`.
 - [x] **Per-launch auth token & discovery file (`crates/hfm-server/src/auth.rs`):** Generate a random 32-hex-char token on startup, write `{ port, token }` to `<config_dir>/hfm/server.json`, and require bearer or `?token=` auth on all `/ws/*` and `/models/*` routes while keeping `/health` public.
-- [x] **Lazy / on-demand model endpoints (`crates/hfm-server/src/server.rs`):** Implement `GET /models/status` and `POST /models/toggle` (`vision`, `audio`, `text`) plus per-model Load/Unload controls in the `eframe` UI.
-- [ ] **Control panel UI/UX polish, CLI overrides & broadcast error forwarding (`crates/hfm-server`):**
-  - *(Done: Copy Token button with toast + expandable Show/Hide/Clear log drawer.)*
-  - **UI/UX overhaul (`eframe`):**
-    - Replace raw separator stacking with clean grouped cards (`egui::Frame::group`), status pill badge, right-aligned action buttons, and tighter vertical layout without dead bottom space.
-    - **Progressive disclosure / collapsibles:** Only reveal the **Auth Token** and **LAN IP URL** (with one-click **Copy LAN URL** & **Copy Token** buttons) when **Allow LAN access (0.0.0.0)** is enabled (or inside an expandable `"Advanced / Auth Token"` header for localhost), since loopback extensions authenticate automatically.
-    - Display live active `/ws/image` & `/ws/media` client counts, loaded model RAM/VRAM & active execution backend (`OpenVINO` / `DirectML` / `CoreML` / `CPU`), and an `"Open Media Player"` button.
-  - **CLI & network ergonomics:** Add `--port <u16>` (with a clear bind-conflict error banner/message) and `--token <string>` / `HFM_TOKEN` env var override so LAN/mobile setups don't have to re-paste a rotating token after server restarts, plus runtime LAN toggle error recovery if binding `0.0.0.0` fails.
-  - **Window & tray behavior:** Warn/confirm before closing the `eframe` window if `/ws/*` clients are actively connected (or offer minimize-to-tray / keep-running mode) so closing the GUI doesn't silently kill active browser filtering.
-  - **Windows console gating:** Gate `#![windows_subsystem = "windows"]` behind a `gui-subsystem` Cargo feature (enabled only by `xtask`) or attach parent console on Windows so CLI flags (`--daemon`, `--lan`, `--help`) and startup tokens still output in PowerShell/CMD.
-  - **Broadcast error forwarding:** Forward unsolicited background runtime/pipeline errors as JSON messages to all connected `/ws/*` clients alongside the `eframe` expandable log drawer (with Copy Logs / Clear Logs controls).
+- [x] **Lazy / on-demand model endpoints (`crates/hfm-server/src/server.rs`):** Implement `GET /models/status` and `POST /models/toggle` (`vision`, `text`) plus per-model Load/Unload controls in the `eframe` UI.
+- [x] **Control panel UI/UX polish & CLI overrides (`crates/hfm-server`):**
+  - **UI/UX overhaul (`eframe` `0.38.1`, split into `cli.rs` / `theme.rs` / `gui.rs`):** High-contrast dark slate theme with `1.15×` UI scale, grouped cards, status pill badge, right-aligned primary/danger buttons, editable port (`1024..=65535`), live active `/ws/image` & `/ws/media` client counts, active execution backend labels (`OpenVINO` / `DirectML` / `CoreML` / `CPU`), and expandable log drawer with Copy/Clear controls.
+  - **Progressive disclosure:** Hide the Auth Token and LAN IP URL unless **Allow LAN access (0.0.0.0)** is enabled, since loopback extensions authenticate automatically.
+  - **CLI & network ergonomics:** Add `--port <u16>` and `--help` flags (`cli.rs`) plus friendly `AddrInUse` bind-conflict error messages (`server.json` already persists tokens across restarts, so `--token`/`HFM_TOKEN` overrides were omitted).
+  - **Window close guard:** Intercept window close requests while the server is running and show a `"Stop & Close"` / `"Cancel"` confirmation modal so closing the GUI doesn't silently interrupt active browser filtering.
+  - **Windows console gating:** Gate `#![windows_subsystem = "windows"]` behind a `gui-subsystem` Cargo feature so CLI flags (`--daemon`, `--lan`, `--port`, `--help`) output normally in PowerShell/CMD.
 - [x] **Implement `/ws/image` endpoint (`crates/hfm-server/src/ws_image.rs`):**
   - Accept downscaled image payloads (`192×192` RGBA or PNG/WebP bytes + request ID) over WebSocket using a 13-byte binary header `[req_id: u64 LE][format: u8 (0 = Raw RGBA, 1 = WebP/PNG)][width: u16 LE][height: u16 LE]` + payload.
   - Dispatch `PeopleSegFilter::person_coverage_ratio` via `image_tx` to the Vision worker and return JSON `{ id, safe: bool, coverage: f32 }`.
 - [x] **Evolve `extensions/hfm-text-filter` -> `extensions/hfm-extension` & ship Image Filter UI:**
-  - **Popup (`entrypoints/popup/`):** Master enable toggle, per-site allowlist, configurable `serverUrl` + `authToken` (defaulting to `http://127.0.0.1:8377`, editable for LAN/mobile), `/health` + `/models/status` server indicator, and feature toggles (**Images**, **Video**, **Text**) wired to `/models/toggle`.
+  - **Popup (`entrypoints/popup/`):** Master enable toggle, per-site allowlist, configurable `serverUrl` + `authToken` (defaulting to `http://127.0.0.1:8377`, editable for LAN/mobile), `/health` + `/models/status` server indicator, and feature toggles (**Images**, **Video**, **Text**).
   - **Background WebSocket bridge & CORS-safe fetcher (`entrypoints/background.ts`):** Route `/ws/*` and `/models/*` connections through the background service worker so `https://` pages do not hit Mixed Content blocks when connecting to `ws://` on LAN IPs. Perform `fetch` + `createImageBitmap` + `192×192` `OffscreenCanvas` downscaling inside `background.ts` (using `host_permissions` to include browser session cookies and avoid cross-origin tainted canvas errors), backed by a viewport-prioritized concurrency queue (max 4 in-flight).
   - **Zero-flash image content script (`entrypoints/content.ts`):**
     - Inject CSS immediately at `document_start` on allowlisted sites to blur `<img>` / `background-image` elements by default until verified safe (`[data-hfm-safe="1"]`), preventing flash of unfiltered content.
     - Use `MutationObserver` + `IntersectionObserver` to process visible/newly added images, send URLs to `background.ts`, and unblur when `/ws/image` returns `safe: true`.
-- [ ] **Extension permissions & Clippy pass (`extensions/hfm-extension` & `crates/hfm-ml` / `crates/hfm-server`):**
-  - *(Done: `chrome.storage.local` persistence and `<all_urls>` host permissions + runtime permission grant banner verified in `wxt.config.ts` and `popup/main.ts`.)*
-  - Verify Manifest V3 `host_permissions` (`http://127.0.0*`, `http://localhost/*`, `http://192.168.*/*`, `http://10.*/*`, `http://172.16.*/*`, `<all_urls>`) if tightening permissions, and clean up Clippy warnings in `hfm-ml` and `hfm-server` (`cargo clippy --workspace --all-targets`).
+- [x] **Extension permissions & Clippy pass (`extensions/hfm-extension` & `crates/hfm-ml` / `crates/hfm-server`):**
+  - Verified Manifest V3 `permissions` (`activeTab`, `scripting`, `storage`) and `host_permissions` (`<all_urls>`) in `wxt.config.ts`, removed redundant dummy `audio_enabled` model toggle, and resolved all workspace Clippy warnings (`cargo clippy --workspace --all-targets`).
 
 ---
 
@@ -78,12 +73,12 @@ Goal: Move media demuxing, `yt-dlp`, and A/V sync into `hfm-media`, stream filte
   - Accept JSON control messages (`load_url`, `load_browser_file`, `play`, `pause`, `seek`, `set_filters` for blackout & vocal isolation).
   - Stream binary frames (`960×540` raw RGBA on loopback or fast JPEG/WebP-encoded frames on LAN to fit Wi-Fi bandwidth + `pts_ns`) and binary audio chunks (`44.1 kHz` stereo `f32` PCM + `pts_ns`) to the connected tab.
   - Immediately stop `MediaSession` decode/ML threads and free `SlotPool` buffers when the `player.html` WebSocket disconnects or closes.
-- [ ] **Enforce server-wide single active `/ws/media` session (`crates/hfm-server/src/ws_media.rs`):** Reject new `/ws/media` connections with a clear JSON error or cleanly preempt the prior session so multiple open tabs cannot run duplicate decode/ML pipelines simultaneously.
+- [x] **Enforce server-wide single active `/ws/media` session (`crates/hfm-server/src/ws_media.rs`):** Reject duplicate `/ws/media` connections via atomic `ServerState::try_acquire_media_session` (`MediaSessionGuard`) with a clear JSON error so multiple open tabs cannot run duplicate decode/ML pipelines simultaneously.
 - [x] **Build extension player tab (`extensions/hfm-extension/entrypoints/player/`):**
   - **"Open Media Player"** button added to `entrypoints/popup/`.
   - `player.html`: Renders video frames to `<canvas>` (`putImageData`), plays PCM audio via a ring-buffered `AudioWorkletProcessor`, reports played audio frames back to drive `AudioClock`/scrubber sync, and provides HTML/CSS transport controls + `<input type="file">` drag-and-drop / File System Access API for local files.
   - **Browser runtime handling:** Resume `AudioContext` on user gesture (`audioCtx.resume()`), keep audio playback and frame draining decoupled from `requestAnimationFrame` so background tab throttling does not stall A/V sync, and verify Manifest V3 CSP in `wxt.config.ts` for `AudioWorkletProcessor`.
-  - **In-tab telemetry & error drawer (`player.html`):** Collapsible stats & log drawer showing live video FPS, audio chunks, playback state, and streamed server errors.
+  - **In-tab telemetry & error drawer (`player.html`):** Collapsible stats & log drawer (toggled cleanly via the toolbar **Stats & Logs** button and auto-opened on server errors) showing live video FPS, audio chunks, playback state, and streamed server errors.
   - **Video interception in `content.ts`:**
     - Generic `<video>` detector (`MutationObserver` + `play` listener / floating "Filter Video" badge) that pauses native playback and opens `player.html?url=<window.location.href>`.
     - Thin YouTube SPA handler (`yt-navigate-finish` on `/watch` and `/shorts/`, ignoring hover previews inside `ytd-video-preview`).
