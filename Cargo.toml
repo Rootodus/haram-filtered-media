@@ -1,12 +1,6 @@
 [workspace]
 resolver = "2"
-members = [
-    "xtask",
-    "crates/hfm-ml",
-    "crates/hfm-media",
-    "crates/hfm-player",
-    "crates/hfm-server",
-]
+members = ["xtask", "crates/hfm-ml", "crates/hfm-media", "crates/hfm-server"]
 
 [workspace.dependencies]
 mimalloc = "3.7.3"
@@ -22,22 +16,14 @@ ort = { version = "2.0.0-rc.15", default-features = false, features = [
     "ndarray",
 ] }
 pollster = "1.0.3"
-rfd = "0.18.0"
-# UI & Graphics — intentionally held at wgpu 30 / egui 0.36 until egui-wgpu
-# aligns with wgpu 31 (avoids duplicating the wgpu stack and unnecessary UI churn).
-wgpu = { version = "30.0.2", default-features = false }
-winit = { version = "0.30.13", default-features = false }
+# UI & Graphics — intentionally held at egui 0.36
 egui = "0.36.2"
-egui-wgpu = "0.36.2"
-egui-winit = "0.36.2"
 eframe = "0.36.2"
 serde_json = "1.0.157"
 tempfile = "3.27.0"
-cpal = "0.18.2"
 crossbeam = "0.8.5"
 crossbeam-channel = "0.5.17"
 parking_lot = "0.13.0"
-ringbuf = "0.6.1"
 thiserror = "2.0.24"
 tokenizers = { version = "1.0.1", default-features = false, features = [
     "bpe",
@@ -84,7 +70,6 @@ criterion = "0.8.2"
 dhat = "0.3.3"
 hdrhistogram = "7.6.0"
 loom = "0.7.3"
-naga = { version = "30.0.2", default-features = false }
 proptest = "1.12.0"
 static_assertions = "1.1.0"
 reqwest = "0.13.5"

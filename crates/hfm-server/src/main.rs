@@ -12,6 +12,9 @@ use hfm_server::auth::{load_or_generate_token, write_discovery_file};
 use hfm_server::server::run_server;
 use hfm_server::state::ServerState;
 
+#[global_allocator]
+static GLOBAL: mimalloc::MiMalloc = mimalloc::MiMalloc;
+
 enum ServerStatus {
     Running(String),
     Stopped,
