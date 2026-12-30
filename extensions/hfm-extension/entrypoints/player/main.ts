@@ -129,6 +129,14 @@ function appendLog(line: string): void {
   errorLog.scrollTop = errorLog.scrollHeight;
 }
 
+const DEBUG_LOGS = new URLSearchParams(window.location.search).has("debug");
+
+function debugLog(line: string): void {
+  if (DEBUG_LOGS) {
+    appendLog(`[DEBUG] ${line}`);
+  }
+}
+
 function sendWs(msg: MediaClientMsg): void {
   if (ws && ws.readyState === WebSocket.OPEN) {
     ws.send(JSON.stringify(msg));
@@ -255,14 +263,22 @@ async function handleJsonServerMsg(msg: MediaServerMsg): Promise<void> {
       isPlaying = true;
       playPauseBtn.textContent = "Pause";
       overlayBanner.classList.add("hidden");
+      debugLog(
+        `loaded title="${msg.title}" duration=${formatNs(msg.duration_ns)} hasAudio=${msg.has_audio}`,
+      );
       break;
 
-    case "state":
-      if (msg.state === "Paused" && durationNs > 0 && msg.position_ns >= durationNs) {
-        statState.textContent = "Ended";
-      } else {
-        statState.textContent = msg.buffering ? `${msg.state} (Buffering)` : msg.state;
+    case "state": {
+      const nextLabel =
+        msg.state === "Paused" && durationNs > 0 && msg.position_ns >= durationNs
+          ? "Ended"
+          : msg.buffering
+            ? `${msg.state} (Buffering)`
+            : msg.state;
+      if (statState.textContent !== nextLabel) {
+        debugLog(`state -> ${nextLabel} pos=${formatNs(msg.position_ns)}`);
       }
+      statState.textContent = nextLabel;
       isPlaying = msg.state === "Playing";
       playPauseBtn.textContent = isPlaying ? "Pause" : "Play";
       if (!isScrubbing && durationNs > 0) {
@@ -271,6 +287,7 @@ async function handleJsonServerMsg(msg: MediaServerMsg): Promise<void> {
         scrubber.value = String(Math.min(1000, Math.round((positionNs / durationNs) * 1000)));
       }
       break;
+    }
 
     case "read_range": {
       if (!activeLocalFile || !ws || ws.readyState !== WebSocket.OPEN) {
@@ -301,6 +318,7 @@ async function handleJsonServerMsg(msg: MediaServerMsg): Promise<void> {
       isPlaying = false;
       playPauseBtn.textContent = "Play";
       statState.textContent = "Ended";
+      debugLog(`eos received at pos=${formatNs(positionNs)} / ${formatNs(durationNs)}`);
       break;
 
     case "error":
@@ -372,7 +390,13 @@ async function loadLocalFile(file: File, handle?: FileSystemFileHandleLike): Pro
 
 function triggerSeek(deltaNs: number): void {
   activeGeneration += 1n;
+  positionNs = Math.max(0, Math.min(durationNs || Infinity, positionNs + deltaNs));
+  timeCurrent.textContent = formatNs(positionNs);
+  if (durationNs > 0) {
+    scrubber.value = String(Math.min(1000, Math.round((positionNs / durationNs) * 1000)));
+  }
   workletNode?.port.postMessage({ type: "clear" });
+  debugLog(`seek delta=${(deltaNs / 1e9).toFixed(2)}s target=${formatNs(positionNs)}`);
   sendWs({ type: "seek", delta_ns: Math.round(deltaNs) });
 }
 
