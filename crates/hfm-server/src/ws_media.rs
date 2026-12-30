@@ -389,6 +389,11 @@ async fn handle_text_command(
 
         MediaClientMsg::Play => {
             if let Some(s) = session.as_mut() {
+                if s.is_eos() {
+                    *eos_sent = false;
+                    let back = s.duration_ns().max(s.current_clock_ns());
+                    let _ = s.seek(SeekDelta::Backward(back));
+                }
                 s.play();
             }
             Ok(None)

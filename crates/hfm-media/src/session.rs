@@ -365,11 +365,7 @@ impl MediaSession {
     /// wall-clock fallback when audio is absent or hits EOS before video).
     pub fn current_clock_ns(&mut self) -> u64 {
         let raw_ns = if self.playback_state() != PlaybackState::Playing {
-            if self.has_audio && self.audio_clock.is_initialized() {
-                self.audio_clock.now_ns()
-            } else {
-                self.paused_wall_ns
-            }
+            self.paused_wall_ns
         } else if self.has_audio && !self.is_audio_eos() {
             if self.audio_clock.is_initialized() {
                 self.audio_clock.now_ns()
