@@ -453,14 +453,16 @@ impl eframe::App for ServerApp {
         }
 
         CentralPanel::default().show(ui, |ui| {
-            let max_w = 540.0_f32.min(ui.available_width());
-            let side_pad = ((ui.available_width() - max_w) * 0.5).max(0.0);
+            ScrollArea::vertical().show(ui, |ui| {
+                let max_w = 540.0_f32.min(ui.available_width());
+                let side_pad = ((ui.available_width() - max_w) * 0.5).max(0.0);
 
-            ui.horizontal(|ui| {
-                ui.add_space(side_pad);
-                ui.vertical(|ui| {
-                    ui.set_width(max_w);
-                    self.render_cards(ui);
+                ui.horizontal(|ui| {
+                    ui.add_space(side_pad);
+                    ui.vertical(|ui| {
+                        ui.set_width(max_w);
+                        self.render_cards(ui);
+                    });
                 });
             });
         });

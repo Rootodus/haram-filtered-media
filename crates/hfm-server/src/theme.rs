@@ -11,9 +11,9 @@ pub(crate) const STATUS_ERR_BG: egui::Color32 = egui::Color32::from_rgb(68, 28, 
 pub(crate) const STATUS_IDLE_FG: egui::Color32 = egui::Color32::from_rgb(190, 196, 212);
 pub(crate) const STATUS_IDLE_BG: egui::Color32 = egui::Color32::from_rgb(38, 41, 52);
 
-const CANVAS_BG: egui::Color32 = egui::Color32::from_rgb(13, 14, 18);
-const CARD_BG: egui::Color32 = egui::Color32::from_rgb(26, 28, 36);
-const CARD_BORDER: egui::Color32 = egui::Color32::from_rgb(52, 56, 72);
+const CANVAS_BG: egui::Color32 = egui::Color32::from_rgb(19, 21, 27);
+const CARD_BG: egui::Color32 = egui::Color32::from_rgb(27, 30, 39);
+const CARD_BORDER: egui::Color32 = egui::Color32::from_rgb(42, 46, 59);
 const CONTROL_BG: egui::Color32 = egui::Color32::from_rgb(38, 42, 54);
 const CONTROL_HOVER: egui::Color32 = egui::Color32::from_rgb(50, 55, 70);
 const CONTROL_ACTIVE: egui::Color32 = egui::Color32::from_rgb(64, 70, 88);
