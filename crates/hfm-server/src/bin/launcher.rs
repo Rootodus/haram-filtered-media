@@ -122,90 +122,100 @@ impl eframe::App for LauncherApp {
         ui.ctx().request_repaint_after(Duration::from_millis(750));
 
         CentralPanel::default().show(ui, |ui| {
-            ui.add_space(6.0);
+            let max_w = 540.0_f32.min(ui.available_width());
+            let side_pad = ((ui.available_width() - max_w) * 0.5).max(0.0);
 
             ui.horizontal(|ui| {
-                ui.heading("HFM Server Launcher");
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    let (fg, bg, label) = if self.running.is_some() {
-                        (STATUS_OK_FG, STATUS_OK_BG, "Process Active")
-                    } else {
-                        (STATUS_IDLE_FG, STATUS_IDLE_BG, "Not Running")
-                    };
-                    egui::Frame::NONE
-                        .fill(bg)
-                        .corner_radius(egui::CornerRadius::same(12))
-                        .inner_margin(egui::Margin::symmetric(12, 5))
-                        .show(ui, |ui| {
-                            ui.colored_label(fg, format!("● {label}"));
+                ui.add_space(side_pad);
+                ui.vertical(|ui| {
+                    ui.set_width(max_w);
+                    ui.add_space(6.0);
+
+                    ui.horizontal(|ui| {
+                        ui.heading("HFM Server Launcher");
+                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                            let (fg, bg, label) = if self.running.is_some() {
+                                (STATUS_OK_FG, STATUS_OK_BG, "Process Active")
+                            } else {
+                                (STATUS_IDLE_FG, STATUS_IDLE_BG, "Not Running")
+                            };
+                            egui::Frame::NONE
+                                .fill(bg)
+                                .corner_radius(egui::CornerRadius::same(12))
+                                .inner_margin(egui::Margin::symmetric(12, 5))
+                                .show(ui, |ui| {
+                                    ui.colored_label(fg, format!("● {label}"));
+                                });
                         });
-                });
-            });
-
-            ui.add_space(10.0);
-
-            card_frame().show(ui, |ui| {
-                ui.set_width(ui.available_width());
-
-                if let Some(info) = self.running.clone() {
-                    ui.colored_label(
-                        STATUS_OK_FG,
-                        RichText::new("An HFM Server process is already running.").strong(),
-                    );
-                    ui.add_space(6.0);
-                    ui.label(format!("Mode: {}", info.mode.label()));
-                    ui.label(format!("Process ID: {}", info.pid));
-                    ui.label(format!("Configured Port: {}", info.port));
-                    ui.add_space(6.0);
-                    ui.weak(
-                        "Only one server instance can run at a time. Stop the existing process below before starting a new mode.",
-                    );
-                    ui.add_space(12.0);
-
-                    ui.horizontal(|ui| {
-                        let stop_btn = egui::Button::new(
-                            RichText::new("Shut Down Server").color(egui::Color32::WHITE),
-                        )
-                        .fill(ACCENT_DANGER);
-                        if ui.add(stop_btn).clicked() {
-                            self.stop_running();
-                        }
-
-                        if ui.button("Close Launcher").clicked() {
-                            ui.ctx().send_viewport_cmd(egui::ViewportCommand::Close);
-                        }
                     });
-                } else {
-                    ui.strong("Choose how to start HFM Server:");
-                    ui.add_space(6.0);
-                    ui.weak(
-                        "• Control Panel (GUI): Opens the visual window to toggle LAN access, inspect status, and view logs.",
-                    );
-                    ui.weak(
-                        "• Background Daemon: Runs silently in the background with no window open.",
-                    );
-                    ui.add_space(14.0);
 
-                    let ctx = ui.ctx().clone();
-                    ui.horizontal(|ui| {
-                        let gui_btn = egui::Button::new(
-                            RichText::new("Launch Control Panel (GUI)").color(egui::Color32::WHITE),
-                        )
-                        .fill(ACCENT_PRIMARY);
-                        if ui.add(gui_btn).clicked() {
-                            self.launch_core(false, &ctx);
-                        }
-
-                        if ui.button("Launch Background Daemon").clicked() {
-                            self.launch_core(true, &ctx);
-                        }
-                    });
-                }
-
-                if let Some(err) = &self.error_msg {
                     ui.add_space(10.0);
-                    ui.colored_label(egui::Color32::from_rgb(252, 130, 130), err);
-                }
+
+                    card_frame().show(ui, |ui| {
+                        ui.set_width(ui.available_width());
+
+                        if let Some(info) = self.running.clone() {
+                            ui.colored_label(
+                                STATUS_OK_FG,
+                                RichText::new("An HFM Server process is already running.").strong(),
+                            );
+                            ui.add_space(6.0);
+                            ui.label(format!("Mode: {}", info.mode.label()));
+                            ui.label(format!("Process ID: {}", info.pid));
+                            ui.label(format!("Configured Port: {}", info.port));
+                            ui.add_space(6.0);
+                            ui.weak(
+                                "Only one server instance can run at a time. Stop the existing process below before starting a new mode.",
+                            );
+                            ui.add_space(14.0);
+
+                            ui.horizontal(|ui| {
+                                let stop_btn = egui::Button::new(
+                                    RichText::new("Shut Down Server").color(egui::Color32::WHITE),
+                                )
+                                .fill(ACCENT_DANGER);
+                                if ui.add(stop_btn).clicked() {
+                                    self.stop_running();
+                                }
+
+                                if ui.button("Close Launcher").clicked() {
+                                    ui.ctx().send_viewport_cmd(egui::ViewportCommand::Close);
+                                }
+                            });
+                        } else {
+                            ui.strong("Choose how to start HFM Server:");
+                            ui.add_space(6.0);
+                            ui.weak(
+                                "• Control Panel (GUI): Opens the visual window to toggle LAN access, inspect status, and view logs.",
+                            );
+                            ui.weak(
+                                "• Background Daemon: Runs silently in the background with no window open.",
+                            );
+                            ui.add_space(14.0);
+
+                            let ctx = ui.ctx().clone();
+                            ui.horizontal(|ui| {
+                                let gui_btn = egui::Button::new(
+                                    RichText::new("Launch Control Panel (GUI)")
+                                        .color(egui::Color32::WHITE),
+                                )
+                                .fill(ACCENT_PRIMARY);
+                                if ui.add(gui_btn).clicked() {
+                                    self.launch_core(false, &ctx);
+                                }
+
+                                if ui.button("Launch Background Daemon").clicked() {
+                                    self.launch_core(true, &ctx);
+                                }
+                            });
+                        }
+
+                        if let Some(err) = &self.error_msg {
+                            ui.add_space(10.0);
+                            ui.colored_label(egui::Color32::from_rgb(252, 130, 130), err);
+                        }
+                    });
+                });
             });
         });
     }
@@ -214,8 +224,8 @@ impl eframe::App for LauncherApp {
 fn main() -> Result<(), eframe::Error> {
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
-            .with_inner_size([480.0, 270.0])
-            .with_resizable(false)
+            .with_inner_size([560.0, 340.0])
+            .with_min_inner_size([520.0, 310.0])
             .with_title("HFM Server Launcher"),
         ..Default::default()
     };
