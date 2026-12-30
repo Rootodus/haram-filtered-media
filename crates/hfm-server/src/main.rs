@@ -111,6 +111,7 @@ struct ServerApp {
     connection: Option<ServerConnection>,
     show_logs: bool,
     token_copied_until: Option<std::time::Instant>,
+    url_copied_until: Option<std::time::Instant>,
     confirm_close: bool,
     force_close: bool,
 }
@@ -127,6 +128,7 @@ impl ServerApp {
             connection: None,
             show_logs: false,
             token_copied_until: None,
+            url_copied_until: None,
             confirm_close: false,
             force_close: false,
         }
@@ -238,94 +240,171 @@ impl ServerApp {
 
     fn render_ui(&mut self, ui: &mut Ui) {
         CentralPanel::default().show(ui, |ui| {
-            ui.heading("HFM Unified Server");
-            ui.add_space(6.0);
+            let max_w = 500.0_f32.min(ui.available_width());
+            let side_pad = ((ui.available_width() - max_w) * 0.5).max(0.0);
 
-            let is_running = matches!(self.ui_state, UiServerState::Running(_));
+            ui.horizontal(|ui| {
+                ui.add_space(side_pad);
+                ui.vertical(|ui| {
+                    ui.set_width(max_w);
+                    self.render_cards(ui);
+                });
+            });
+        });
+    }
+
+    fn render_cards(&mut self, ui: &mut Ui) {
+        let is_running = matches!(self.ui_state, UiServerState::Running(_));
+        let (img_clients, media_clients) = self.state.active_client_counts();
+
+        // 1. Header bar
+        ui.horizontal(|ui| {
+            ui.heading("HFM Unified Server");
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                let (dot_color, label) = match &self.ui_state {
+                    UiServerState::Stopped => (egui::Color32::GRAY, "Stopped"),
+                    UiServerState::Running(_) => (egui::Color32::from_rgb(76, 175, 80), "Running"),
+                    UiServerState::Error(_) => (egui::Color32::from_rgb(244, 67, 54), "Error"),
+                };
+                ui.colored_label(dot_color, format!("● {label}"));
+            });
+        });
+        ui.add_space(6.0);
+
+        // 2. Server & Network Card
+        egui::Frame::group(ui.style()).show(ui, |ui| {
+            ui.set_width(ui.available_width());
 
             ui.horizontal(|ui| {
                 ui.add_enabled_ui(!is_running, |ui| {
                     ui.checkbox(&mut self.lan_mode, "Allow LAN access (0.0.0.0)");
+                    ui.add_space(8.0);
+                    ui.label("Port:");
+                    ui.add(
+                        egui::DragValue::new(&mut self.port)
+                            .range(1024..=65535)
+                            .speed(1),
+                    );
+                });
+
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    if is_running {
+                        if ui.button("Stop Server").clicked() {
+                            self.stop_server();
+                        }
+                    } else if ui.button("Start Server").clicked() {
+                        self.start_server();
+                    }
                 });
             });
 
-            ui.add_space(8.0);
-
             match &self.ui_state {
-                UiServerState::Stopped => {
-                    ui.colored_label(egui::Color32::YELLOW, "Status: Stopped");
-                    ui.add_space(8.0);
-                    if ui.button("Start Server").clicked() {
-                        self.start_server();
-                    }
-                }
                 UiServerState::Running(url) => {
-                    ui.colored_label(egui::Color32::GREEN, format!("Status: Running at {url}"));
-                    ui.add_space(8.0);
-                    if ui.button("Stop Server").clicked() {
-                        self.stop_server();
-                    }
+                    let display_url = url.clone();
+                    let copy_url = display_url.trim_end_matches(" (LAN)").to_string();
+                    ui.add_space(4.0);
+                    ui.horizontal(|ui| {
+                        ui.label("Endpoint:");
+                        ui.monospace(&display_url);
+                        if ui.small_button("Copy").clicked() {
+                            ui.ctx().copy_text(copy_url);
+                            self.url_copied_until =
+                                Some(std::time::Instant::now() + std::time::Duration::from_secs(2));
+                        }
+                        if let Some(until) = self.url_copied_until
+                            && std::time::Instant::now() < until
+                        {
+                            ui.colored_label(egui::Color32::GREEN, "Copied!");
+                        }
+                    });
+                    ui.horizontal(|ui| {
+                        ui.weak(format!(
+                            "Active WebSockets: {img_clients} image · {media_clients} media"
+                        ));
+                    });
                 }
                 UiServerState::Error(e) => {
-                    ui.colored_label(egui::Color32::RED, format!("Error: {e}"));
-                    ui.add_space(8.0);
-                    if ui.button("Dismiss").clicked() {
-                        self.ui_state = UiServerState::Stopped;
-                    }
+                    let err_msg = e.clone();
+                    ui.add_space(4.0);
+                    ui.horizontal(|ui| {
+                        ui.colored_label(egui::Color32::from_rgb(244, 67, 54), &err_msg);
+                        if ui.small_button("Dismiss").clicked() {
+                            self.ui_state = UiServerState::Stopped;
+                        }
+                    });
                 }
+                UiServerState::Stopped => {}
             }
 
-            ui.separator();
+            ui.add_space(4.0);
+            if self.lan_mode {
+                ui.add_space(4.0);
+                self.render_token_row(ui);
+            }
+        });
 
-            ui.horizontal(|ui| {
-                ui.label("Auth Token:");
-                ui.monospace(&self.state.token);
-                if ui.button("Copy").clicked() {
-                    ui.ctx().copy_text(self.state.token.clone());
-                    self.token_copied_until =
-                        Some(std::time::Instant::now() + std::time::Duration::from_secs(2));
-                }
-                if let Some(until) = self.token_copied_until
-                    && std::time::Instant::now() < until
-                {
-                    ui.colored_label(egui::Color32::GREEN, "Copied!");
-                }
-            });
+        ui.add_space(6.0);
 
-            ui.separator();
+        // 3. Models & Backends Card
+        egui::Frame::group(ui.style()).show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            ui.strong("Models & Execution Backends");
+            ui.add_space(4.0);
 
-            ui.label("Active Models:");
             let status = self.state.status();
+            let vision_backend = ServerState::vision_backend_label();
+            let audio_backend = ServerState::audio_backend_label();
 
-            ui.horizontal(|ui| {
-                ui.label(format!(
-                    "Vision (PPHumanSeg): {}",
-                    if status.vision { "Loaded" } else { "Unloaded" }
-                ));
-                if status.vision && ui.button("Unload").clicked() {
-                    self.state.unload_vision();
-                }
-            });
+            egui::Grid::new("models_grid")
+                .num_columns(3)
+                .spacing([12.0, 6.0])
+                .show(ui, |ui| {
+                    // Vision row
+                    ui.label("Vision (PPHumanSeg)");
+                    ui.weak(&vision_backend);
+                    if status.vision {
+                        ui.horizontal(|ui| {
+                            ui.colored_label(egui::Color32::GREEN, "Loaded");
+                            if ui.small_button("Unload").clicked() {
+                                self.state.unload_vision();
+                            }
+                        });
+                    } else {
+                        ui.weak("Unloaded (auto-loads)");
+                    }
+                    ui.end_row();
 
-            ui.horizontal(|ui| {
-                ui.label(format!(
-                    "Text (Detox): {}",
-                    if status.text { "Loaded" } else { "Unloaded" }
-                ));
-                if status.text && ui.button("Unload").clicked() {
-                    self.state.unload_text();
-                }
-            });
+                    // Audio row
+                    ui.label("Audio (Vocal Sep)");
+                    ui.weak(&audio_backend);
+                    let mut audio = status.audio;
+                    if ui.checkbox(&mut audio, "Enabled").changed() {
+                        *self.state.audio_enabled.write() = audio;
+                    }
+                    ui.end_row();
 
-            ui.horizontal(|ui| {
-                let mut audio = status.audio;
-                if ui.checkbox(&mut audio, "Audio Filtering Enabled").changed() {
-                    *self.state.audio_enabled.write() = audio;
-                }
-            });
+                    // Text row
+                    ui.label("Text (Detox)");
+                    ui.weak("CPU");
+                    if status.text {
+                        ui.horizontal(|ui| {
+                            ui.colored_label(egui::Color32::GREEN, "Loaded");
+                            if ui.small_button("Unload").clicked() {
+                                self.state.unload_text();
+                            }
+                        });
+                    } else {
+                        ui.weak("Unloaded (auto-loads)");
+                    }
+                    ui.end_row();
+                });
+        });
 
-            ui.separator();
+        ui.add_space(6.0);
 
+        // 4. Logs Drawer
+        egui::Frame::group(ui.style()).show(ui, |ui| {
+            ui.set_width(ui.available_width());
             ui.horizontal(|ui| {
                 let label = if self.show_logs {
                     "Hide Logs"
@@ -335,22 +414,57 @@ impl ServerApp {
                 if ui.button(label).clicked() {
                     self.show_logs = !self.show_logs;
                 }
-                if self.show_logs && ui.button("Clear").clicked() {
-                    self.state.logs.lock().clear();
+                if self.show_logs {
+                    if ui.small_button("Copy").clicked() {
+                        let all = self
+                            .state
+                            .logs
+                            .lock()
+                            .iter()
+                            .cloned()
+                            .collect::<Vec<_>>()
+                            .join("\n");
+                        ui.ctx().copy_text(all);
+                    }
+                    if ui.small_button("Clear").clicked() {
+                        self.state.logs.lock().clear();
+                    }
                 }
             });
 
             if self.show_logs {
                 ui.add_space(4.0);
+                let log_height = ui.available_height().max(110.0);
                 ScrollArea::vertical()
-                    .max_height(140.0)
+                    .max_height(log_height)
                     .stick_to_bottom(true)
                     .show(ui, |ui| {
                         let logs = self.state.logs.lock();
-                        for line in logs.iter() {
-                            ui.monospace(line);
+                        if logs.is_empty() {
+                            ui.weak("No log entries yet.");
+                        } else {
+                            for line in logs.iter() {
+                                ui.monospace(line);
+                            }
                         }
                     });
+            }
+        });
+    }
+
+    fn render_token_row(&mut self, ui: &mut Ui) {
+        ui.horizontal(|ui| {
+            ui.label("Auth Token:");
+            ui.monospace(&self.state.token);
+            if ui.small_button("Copy").clicked() {
+                ui.ctx().copy_text(self.state.token.clone());
+                self.token_copied_until =
+                    Some(std::time::Instant::now() + std::time::Duration::from_secs(2));
+            }
+            if let Some(until) = self.token_copied_until
+                && std::time::Instant::now() < until
+            {
+                ui.colored_label(egui::Color32::GREEN, "Copied!");
             }
         });
     }
