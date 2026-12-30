@@ -368,9 +368,21 @@ impl MediaSession {
                 self.paused_wall_ns
             }
         } else {
-            let (started, base_ns) = *self
-                .wall_anchor
-                .get_or_insert_with(|| (Instant::now(), self.paused_wall_ns));
+            let (started, base_ns) = match self.wall_anchor {
+                Some(anchor) => anchor,
+                None => {
+                    let anchor = (Instant::now(), self.paused_wall_ns);
+                    tracing::debug!(
+                        base_ms = self.paused_wall_ns / 1_000_000,
+                        audio_clock_ms = self.audio_clock.now_ns() / 1_000_000,
+                        audio_eos = self.is_audio_eos(),
+                        video_eos = self.is_video_eos(),
+                        "Anchored wall-clock fallback"
+                    );
+                    self.wall_anchor = Some(anchor);
+                    anchor
+                }
+            };
             base_ns.saturating_add(started.elapsed().as_nanos() as u64)
         };
 

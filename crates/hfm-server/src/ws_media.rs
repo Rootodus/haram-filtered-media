@@ -284,6 +284,13 @@ async fn start_session(
     .await
     .map_err(|e| format!("Session start failed: {e}"))?;
 
+    tracing::info!(
+        title = %title,
+        duration_ms = session.duration_ns() / 1_000_000,
+        has_audio = session.has_audio(),
+        "MediaSession started"
+    );
+
     let msg = MediaServerMsg::Loaded {
         title,
         duration_ns: session.duration_ns(),
@@ -306,7 +313,10 @@ async fn handle_text_command(
 ) -> Result<Option<MediaServerMsg>, String> {
     let cmd: MediaClientMsg =
         serde_json::from_str(text).map_err(|e| format!("Invalid JSON: {e}"))?;
-
+    match &cmd {
+        MediaClientMsg::AudioProgress { .. } | MediaClientMsg::FileRangeData { .. } => {}
+        other => tracing::debug!(?other, "ws_media client command"),
+    }
     match cmd {
         MediaClientMsg::LoadUrl {
             url,
@@ -476,6 +486,12 @@ async fn pump_media_tick(
     }
 
     if session.is_eos() && !*eos_sent {
+        tracing::info!(
+            clock_ms = session.current_clock_ns() / 1_000_000,
+            audio_eos = session.is_audio_eos(),
+            video_eos = session.is_video_eos(),
+            "MediaSession reached EOS"
+        );
         *eos_sent = true;
         session.pause();
         return send_json(sender, &MediaServerMsg::Eos).await;
@@ -558,6 +574,14 @@ async fn handle_media_socket(socket: WebSocket, state: Arc<ServerState>, is_loop
 
             _ = state_tick.tick(), if session.is_some() => {
                 let s = session.as_mut().unwrap();
+                tracing::trace!(
+                    state = ?s.playback_state(),
+                    buffering = s.is_buffering(),
+                    clock_ms = s.current_clock_ns() / 1_000_000,
+                    audio_eos = s.is_audio_eos(),
+                    video_eos = s.is_video_eos(),
+                    "state_tick"
+                );
                 let msg = MediaServerMsg::State {
                     state: format!("{:?}", s.playback_state()),
                     buffering: s.is_buffering(),
