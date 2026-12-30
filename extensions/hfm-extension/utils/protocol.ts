@@ -3,7 +3,7 @@ export const IMAGE_FORMAT_RGBA = 0;
 export const IMAGE_FORMAT_ENCODED = 1;
 export const TARGET_IMAGE_SIZE = 192;
 
-export type ModelKind = "vision" | "audio" | "text";
+export type ModelKind = "vision" | "text";
 
 export interface ImageFilterResponse {
   id: number;

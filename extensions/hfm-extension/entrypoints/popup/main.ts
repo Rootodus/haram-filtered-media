@@ -172,7 +172,6 @@ document.addEventListener("DOMContentLoaded", async () => {
     settings.features.video = featVideoToggle.checked;
     await saveSettings(settings);
     notifySettingsChanged();
-    notifyToggleModel("audio", featVideoToggle.checked);
   });
 
   featTextToggle.addEventListener("change", async () => {

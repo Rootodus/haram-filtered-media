@@ -58,7 +58,6 @@ pub struct ServerState {
     pub vision_init_lock: AsyncMutex<()>,
     pub text: RwLock<Option<TextWorker>>,
     pub text_init_lock: AsyncMutex<()>,
-    pub audio_enabled: RwLock<bool>,
     pub image_clients: AtomicUsize,
     pub media_clients: AtomicUsize,
     pub media_active: AtomicBool,
@@ -73,7 +72,6 @@ impl ServerState {
             vision_init_lock: AsyncMutex::new(()),
             text: RwLock::new(None),
             text_init_lock: AsyncMutex::new(()),
-            audio_enabled: RwLock::new(false),
             image_clients: AtomicUsize::new(0),
             media_clients: AtomicUsize::new(0),
             media_active: AtomicBool::new(false),
@@ -125,7 +123,7 @@ impl ServerState {
     pub fn status(&self) -> ModelsStatusResponse {
         ModelsStatusResponse {
             vision: self.vision.read().is_some(),
-            audio: *self.audio_enabled.read(),
+            audio: self.media_active.load(Ordering::Acquire),
             text: self.text.read().is_some(),
         }
     }

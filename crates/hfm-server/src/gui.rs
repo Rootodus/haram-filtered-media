@@ -146,7 +146,6 @@ impl ServerApp {
         }
         self.state.unload_vision();
         self.state.unload_text();
-        *self.state.audio_enabled.write() = false;
         self.ui_state = UiServerState::Stopped;
     }
 
@@ -354,10 +353,7 @@ impl ServerApp {
 
                     ui.label("Audio (Vocal Sep)");
                     ui.weak(&audio_backend);
-                    let mut audio = status.audio;
-                    if ui.checkbox(&mut audio, "Enabled").changed() {
-                        *self.state.audio_enabled.write() = audio;
-                    }
+                    ui.weak("Per-session (auto-unloads)");
                     ui.end_row();
 
                     ui.label("Text (Detox)");

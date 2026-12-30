@@ -96,7 +96,6 @@ pub struct ImageFilterResponse {
 #[serde(rename_all = "lowercase")]
 pub enum ModelKind {
     Vision,
-    Audio,
     Text,
 }
 

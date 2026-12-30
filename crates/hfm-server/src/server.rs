@@ -101,13 +101,6 @@ async fn models_toggle_handler(
                 state.unload_text();
             }
         }
-        ModelKind::Audio => {
-            *state.audio_enabled.write() = req.enabled;
-            state.push_log(format!(
-                "Audio filter {}",
-                if req.enabled { "enabled" } else { "disabled" }
-            ));
-        }
     }
 
     Ok(Json(state.status()))
