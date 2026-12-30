@@ -1,12 +1,11 @@
 //! Download and extraction utilities.
 
 use anyhow::{Context, Result, bail};
-use flate2::read::GzDecoder;
 use reqwest::blocking::Client;
 use std::fs::{self, File};
 use std::io::copy;
 use std::path::{Path, PathBuf};
-use tar::Archive;
+use std::process::Command;
 use zip::ZipArchive;
 
 use super::config::workspace_root;
@@ -47,6 +46,7 @@ pub(super) fn extract_zip(zip_path: &Path, dest_dir: &Path) -> Result<()> {
         println!("Already extracted: {}", dest_dir.display());
         return Ok(());
     }
+    ensure_dir(dest_dir)?;
     println!(
         "Extracting {} to {}",
         zip_path.display(),
@@ -63,15 +63,22 @@ pub(super) fn extract_tar_gz(tgz_path: &Path, dest_dir: &Path) -> Result<()> {
         println!("Already extracted: {}", dest_dir.display());
         return Ok(());
     }
+    ensure_dir(dest_dir)?;
     println!(
         "Extracting {} to {}",
         tgz_path.display(),
         dest_dir.display()
     );
-    let tar_gz = File::open(tgz_path)?;
-    let tar = GzDecoder::new(tar_gz);
-    let mut archive = Archive::new(tar);
-    archive.unpack(dest_dir)?;
+    let status = Command::new("tar")
+        .arg("-xzf")
+        .arg(tgz_path)
+        .arg("-C")
+        .arg(dest_dir)
+        .status()
+        .context("Failed to execute system `tar` command")?;
+    if !status.success() {
+        bail!("`tar -xzf` failed with exit code {:?}", status.code());
+    }
     Ok(())
 }
 

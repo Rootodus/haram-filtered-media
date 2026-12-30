@@ -66,19 +66,17 @@ pub(super) fn prepare_models(config: &CrateConfig) -> Result<()> {
         &dist_models_dir,
     )?;
 
-    // --- DTTNet Vocals (locally exported via crates/hfm-media/tools/export_dttnet_to_onnx.py) ---
+    // --- DTTNet Vocals (locally exported via crates/hfm-ml/tools/export_dttnet_to_onnx.py) ---
     let dttnet_filename = "dttnet_vocals.onnx";
     let dttnet_dest = dist_models_dir.join(dttnet_filename);
     if !dttnet_dest.exists() {
-        let dev_model = workspace_root()
-            .join("crates/hfm-media/models")
-            .join(dttnet_filename);
+        let dev_model = workspace_root().join("models").join(dttnet_filename);
         let cached_model = cache_dir.join(dttnet_filename);
 
         if dev_model.exists() {
             fs::copy(&dev_model, &dttnet_dest)?;
             println!(
-                "Copied DTTNet Vocals model from crates/hfm-media/models/ to {}/",
+                "Copied DTTNet Vocals model from models/ to {}/",
                 dist_models_dir.display()
             );
         } else if cached_model.exists() {
@@ -89,7 +87,7 @@ pub(super) fn prepare_models(config: &CrateConfig) -> Result<()> {
             );
         } else {
             bail!(
-                "Missing {dttnet_filename}: export it first with `uv run crates/hfm-media/tools/export_dttnet_to_onnx.py`"
+                "Missing {dttnet_filename}: export it first with `uv run crates/hfm-ml/tools/export_dttnet_to_onnx.py`"
             );
         }
     }

@@ -12,7 +12,7 @@ mod openvino;
 mod urls;
 mod ytdlp;
 
-pub(crate) use config::{CrateConfig, PLAYER_FEATURES, get_config};
+pub(crate) use config::{CrateConfig, get_config, server_features};
 
 use anyhow::Result;
 
@@ -37,6 +37,7 @@ pub(crate) fn run(config: &CrateConfig, profile: &str) -> Result<()> {
 
     bundle::bundle_binary(config, profile)?;
     archive::archive_dist(config)?;
+    bundle::bundle_extensions()?;
 
     println!(
         "Packaging complete! Artifacts in {}",

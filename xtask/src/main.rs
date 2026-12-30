@@ -4,17 +4,16 @@
 //!
 //! Tasks:
 //!   clean         Remove dist/ and target/cache/
-//!   build         Build the player
-//!   pack          Run the pack logic (download deps, bundle)
-//!   dist          Build + pack (default)
+//!   build         Build the server
+//!   dist          Build + bundle into dist/ (default)
 //!   check-urls    Validate download URLs
 //!
-//! CRATE defaults to "hfm-player" if not specified.
+//! CRATE defaults to "hfm-server" if not specified.
 //! PROFILE defaults to "final-release" if not specified.
 
 mod pack;
 
-use pack::{PLAYER_FEATURES, get_config};
+use pack::{get_config, server_features};
 use std::env;
 use std::process::Command;
 
@@ -50,19 +49,18 @@ fn main() {
     }
 
     let task = positional.first().copied().unwrap_or("dist");
-    let crate_name = positional.get(1).copied().unwrap_or("hfm-player");
+    let crate_name = positional.get(1).copied().unwrap_or("hfm-server");
 
     match task {
         "clean" => clean(),
         "build" => build(profile),
-        "pack" => pack(crate_name, profile),
         "dist" => dist(crate_name, profile),
         "check-urls" => check_urls(),
         _ => {
             eprintln!("Unknown task: {}", task);
-            eprintln!("Available: clean, build, pack, dist, check-urls");
+            eprintln!("Available: clean, build, dist, check-urls");
             eprintln!(
-                "Usage: cargo xtask [TASK] [CRATE] [--profile PROFILE]  (default CRATE = hfm-player, PROFILE = final-release)"
+                "Usage: cargo xtask [TASK] [CRATE] [--profile PROFILE]  (default CRATE = hfm-server, PROFILE = final-release)"
             );
             std::process::exit(1);
         }
@@ -85,8 +83,8 @@ fn check_urls() {
 
 fn build(profile: &str) {
     let mut cmd = Command::new("cargo");
-    cmd.args(["build", "--package", "hfm-player", "--profile", profile]);
-    for feature in PLAYER_FEATURES {
+    cmd.args(["build", "--package", "hfm-server", "--profile", profile]);
+    for feature in server_features() {
         cmd.args(["--features", feature]);
     }
     run_cargo_cmd(cmd);
@@ -99,7 +97,7 @@ fn run_cargo_cmd(mut cmd: Command) {
     }
 }
 
-fn pack(crate_name: &str, profile: &str) {
+fn dist(crate_name: &str, profile: &str) {
     let config = match get_config(crate_name) {
         Ok(c) => c,
         Err(e) => {
@@ -108,12 +106,7 @@ fn pack(crate_name: &str, profile: &str) {
         }
     };
     if let Err(e) = pack::run(config, profile) {
-        eprintln!("Pack failed: {}", e);
+        eprintln!("Dist failed: {}", e);
         std::process::exit(1);
     }
-}
-
-fn dist(crate_name: &str, profile: &str) {
-    build(profile);
-    pack(crate_name, profile);
 }

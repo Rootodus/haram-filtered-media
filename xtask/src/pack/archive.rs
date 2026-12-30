@@ -1,19 +1,16 @@
 //! Archive creation for distribution.
 
-use anyhow::{Result, bail};
-use flate2::Compression;
-use flate2::write::GzEncoder;
+use anyhow::{Context, Result, bail};
 use std::fs::File;
 use std::io::{Read, Write};
 use std::path::Path;
-use tar::Builder;
+use std::process::Command;
 use zip::ZipWriter;
 use zip::write::SimpleFileOptions;
 
-use super::config::CrateConfig;
-use super::config::workspace_root;
+use super::config::{CrateConfig, workspace_root};
 
-/// Create a platform‑specific archive of the crate's dist folder.
+/// Create a platform-specific archive of `dist/<crate>/` inside `dist/`.
 pub(super) fn archive_dist(config: &CrateConfig) -> Result<()> {
     let dist_path = config.dist_dir();
     if !dist_path.exists() {
@@ -24,7 +21,7 @@ pub(super) fn archive_dist(config: &CrateConfig) -> Result<()> {
     }
 
     let archive_name = config.archive_name();
-    let archive_path = workspace_root().join(archive_name);
+    let archive_path = workspace_root().join("dist").join(archive_name);
 
     let os = std::env::consts::OS;
     match os {
@@ -64,25 +61,18 @@ fn create_zip(src_dir: &Path, archive_path: &Path) -> Result<()> {
     Ok(())
 }
 
-/// Create a TAR.GZ archive (Linux/macOS).
+/// Create a TAR.GZ archive (Linux/macOS) using system `tar`.
 fn create_tar_gz(src_dir: &Path, archive_path: &Path) -> Result<()> {
-    let tar_gz = File::create(archive_path)?;
-    let encoder = GzEncoder::new(tar_gz, Compression::default());
-    let mut tar = Builder::new(encoder);
-
-    for entry in walkdir::WalkDir::new(src_dir) {
-        let entry = entry?;
-        let path = entry.path();
-        let name = path.strip_prefix(src_dir)?;
-        if name.as_os_str().is_empty() {
-            continue;
-        }
-        if path.is_file() {
-            tar.append_file(name, &mut File::open(path)?)?;
-        } else {
-            tar.append_dir(name, path)?;
-        }
+    let status = Command::new("tar")
+        .arg("-czf")
+        .arg(archive_path)
+        .arg("-C")
+        .arg(src_dir)
+        .arg(".")
+        .status()
+        .context("Failed to execute system `tar` command")?;
+    if !status.success() {
+        bail!("`tar -czf` failed with exit code {:?}", status.code());
     }
-    tar.finish()?;
     Ok(())
 }

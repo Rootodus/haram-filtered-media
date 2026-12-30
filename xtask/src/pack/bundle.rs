@@ -1,13 +1,13 @@
-//! Binary bundling and rpath setting.
+//! Binary and browser extension bundling.
 
-use anyhow::{Result, bail};
+use anyhow::{Context, Result, bail};
 use std::env;
 use std::fs;
-use std::path::PathBuf;
+use std::path::Path;
 use std::process::Command;
 
+use super::config::{CrateConfig, server_features, workspace_root};
 use super::download::ensure_dir;
-use super::{CrateConfig, PLAYER_FEATURES};
 
 pub(super) fn bundle_binary(config: &CrateConfig, profile: &str) -> Result<()> {
     let os = env::consts::OS;
@@ -15,8 +15,10 @@ pub(super) fn bundle_binary(config: &CrateConfig, profile: &str) -> Result<()> {
     let lib_dir = config.lib_dir();
     ensure_dir(&lib_dir)?;
 
+    let features = server_features();
+
     // --- 1. Build the launcher ---
-    println!("Building launcher (profile: {profile})...");
+    println!("Building launcher and core binary (profile: {profile})...");
     let mut cmd = Command::new("cargo");
     cmd.args([
         "build",
@@ -24,59 +26,40 @@ pub(super) fn bundle_binary(config: &CrateConfig, profile: &str) -> Result<()> {
         config.package,
         "--bin",
         config.launcher_bin,
-        "--profile",
-        profile,
-    ]);
-    for feature in PLAYER_FEATURES {
-        cmd.args(["--features", feature]);
-    }
-    let status = cmd.status()?;
-    if !status.success() {
-        bail!("Failed to build launcher");
-    }
-
-    // --- 2. Build the core binary ---
-    println!("Building core binary (profile: {profile})...");
-    let mut cmd = Command::new("cargo");
-    cmd.args([
-        "build",
-        "--package",
-        config.package,
         "--bin",
         config.core_bin,
         "--profile",
         profile,
     ]);
-    for feature in PLAYER_FEATURES {
+    for feature in features {
         cmd.args(["--features", feature]);
     }
     let status = cmd.status()?;
     if !status.success() {
-        bail!("Failed to build core binary");
+        bail!("Failed to build binaries");
     }
 
-    // --- 3. Copy the core binary to lib/ with the renamed name ---
+    // --- 2. Copy the core binary to lib/ with the renamed name ---
     let target_dir = workspace_root().join("target").join(profile);
-    let core_ext = if os == "windows" { ".exe" } else { "" };
-    let src_core = target_dir.join(format!("{}{}", config.core_bin, core_ext));
-    let dest_core = lib_dir.join(format!("{}{}", config.core_renamed, core_ext));
+    let ext = if os == "windows" { ".exe" } else { "" };
+    let src_core = target_dir.join(format!("{}{}", config.core_bin, ext));
+    let dest_core = lib_dir.join(format!("{}{}", config.core_renamed, ext));
     if !src_core.exists() {
         bail!("Core binary not found at {}", src_core.display());
     }
     fs::copy(&src_core, &dest_core)?;
     println!("Copied core binary to {}", dest_core.display());
 
-    // --- 4. Copy the launcher to dist_dir/ as the main executable ---
-    let launcher_ext = if os == "windows" { ".exe" } else { "" };
-    let src_launcher = target_dir.join(format!("{}{}", config.launcher_bin, launcher_ext));
-    let dest_launcher = dist_dir.join(format!("{}{}", config.package, launcher_ext));
+    // --- 3. Copy the launcher to dist_dir/ as the main executable ---
+    let src_launcher = target_dir.join(format!("{}{}", config.launcher_bin, ext));
+    let dest_launcher = dist_dir.join(format!("{}{}", config.package, ext));
     if !src_launcher.exists() {
         bail!("Launcher binary not found at {}", src_launcher.display());
     }
     fs::copy(&src_launcher, &dest_launcher)?;
     println!("Copied launcher to {}", dest_launcher.display());
 
-    // --- 5. Copy ONNX Runtime provider shared libraries next to core binary in lib/ ---
+    // --- 4. Copy ONNX Runtime provider shared libraries next to core binary in lib/ ---
     for entry in fs::read_dir(&target_dir)? {
         let entry = entry?;
         let path = entry.path();
@@ -90,7 +73,7 @@ pub(super) fn bundle_binary(config: &CrateConfig, profile: &str) -> Result<()> {
         }
     }
 
-    // --- 6. Set rpath on Linux/macOS for the core binary and provider .so libraries ---
+    // --- 5. Set rpath on Linux/macOS for the core binary and provider .so libraries ---
     if os == "linux" {
         let mut targets = vec![dest_core.clone()];
         for entry in fs::read_dir(&lib_dir)? {
@@ -127,7 +110,7 @@ pub(super) fn bundle_binary(config: &CrateConfig, profile: &str) -> Result<()> {
         }
     }
 
-    // --- 7. Copy THIRD_PARTY_LICENSES.md to dist_dir/ ---
+    // --- 6. Copy THIRD_PARTY_LICENSES.md to dist_dir/ ---
     let licenses_src = workspace_root().join("THIRD_PARTY_LICENSES.md");
     if !licenses_src.exists() {
         bail!(
@@ -141,7 +124,126 @@ pub(super) fn bundle_binary(config: &CrateConfig, profile: &str) -> Result<()> {
     Ok(())
 }
 
-/// Returns the workspace root directory.
-fn workspace_root() -> PathBuf {
-    super::config::workspace_root()
+/// Build and package both Chrome and Firefox WXT extensions into `dist/`.
+pub(super) fn bundle_extensions() -> Result<()> {
+    let ext_dir = workspace_root().join("extensions").join("hfm-extension");
+    if !ext_dir.exists() {
+        bail!("Extension directory not found at {}", ext_dir.display());
+    }
+
+    let npm_bin = if env::consts::OS == "windows" {
+        "npm.cmd"
+    } else {
+        "npm"
+    };
+
+    if !ext_dir.join("node_modules").exists() {
+        println!("Installing extension npm dependencies...");
+        let status = Command::new(npm_bin)
+            .arg("ci")
+            .current_dir(&ext_dir)
+            .status()
+            .context("Failed to run `npm ci` in extensions/hfm-extension")?;
+        if !status.success() {
+            bail!("`npm ci` failed in extensions/hfm-extension");
+        }
+    }
+
+    for (script, wxt_out_name, dist_name) in [
+        ("zip", "chrome-mv3", "hfm-extension-chrome"),
+        ("zip:firefox", "firefox-mv3", "hfm-extension-firefox"),
+    ] {
+        println!("Building extension ({dist_name}) via `npm run {script}`...");
+        let status = Command::new(npm_bin)
+            .args(["run", script])
+            .current_dir(&ext_dir)
+            .status()
+            .with_context(|| format!("Failed to run `npm run {script}`"))?;
+        if !status.success() {
+            bail!("`npm run {script}` failed");
+        }
+
+        let output_root = ext_dir.join(".output");
+        let unpacked_src = output_root.join(wxt_out_name);
+        if !unpacked_src.exists() {
+            bail!(
+                "Expected WXT output directory not found: {}",
+                unpacked_src.display()
+            );
+        }
+
+        let dist_root = workspace_root().join("dist");
+        ensure_dir(&dist_root)?;
+
+        // Copy unpacked extension folder -> dist/hfm-extension-{chrome,firefox}/
+        let unpacked_dest = dist_root.join(dist_name);
+        if unpacked_dest.exists() {
+            fs::remove_dir_all(&unpacked_dest)?;
+        }
+        copy_dir_recursive(&unpacked_src, &unpacked_dest)?;
+        println!("Copied unpacked extension to {}", unpacked_dest.display());
+
+        // Copy generated .zip -> dist/hfm-extension-{chrome,firefox}.zip
+        let zip_entry = fs::read_dir(&output_root)?
+            .filter_map(|e| e.ok())
+            .map(|e| e.path())
+            .find(|p| {
+                p.is_file()
+                    && p.extension().and_then(|s| s.to_str()) == Some("zip")
+                    && p.file_name().and_then(|s| s.to_str()).is_some_and(|n| {
+                        !n.ends_with("-sources.zip")
+                            && (n.contains(wxt_out_name)
+                                || n.contains("chrome")
+                                || n.contains("firefox"))
+                    })
+            });
+
+        if let Some(zip_src) = zip_entry {
+            let zip_dest = dist_root.join(format!("{dist_name}.zip"));
+            fs::copy(&zip_src, &zip_dest)?;
+            // Remove from .output so the second target's zip lookup doesn't match the first
+            let _ = fs::remove_file(&zip_src);
+            println!("Copied extension archive to {}", zip_dest.display());
+        }
+
+        // Copy generated *-sources.zip for Firefox AMO review -> dist/hfm-extension-firefox-sources.zip
+        let sources_entry = fs::read_dir(&output_root)?
+            .filter_map(|e| e.ok())
+            .map(|e| e.path())
+            .find(|p| {
+                p.is_file()
+                    && p.file_name()
+                        .and_then(|s| s.to_str())
+                        .is_some_and(|n| n.ends_with("-sources.zip"))
+            });
+
+        if let Some(sources_src) = sources_entry {
+            if dist_name == "hfm-extension-firefox" {
+                let sources_dest = dist_root.join(format!("{dist_name}-sources.zip"));
+                fs::copy(&sources_src, &sources_dest)?;
+                println!(
+                    "Copied extension sources archive to {}",
+                    sources_dest.display()
+                );
+            }
+            let _ = fs::remove_file(&sources_src);
+        }
+    }
+
+    Ok(())
+}
+
+fn copy_dir_recursive(src: &Path, dst: &Path) -> Result<()> {
+    ensure_dir(dst)?;
+    for entry in fs::read_dir(src)? {
+        let entry = entry?;
+        let path = entry.path();
+        let target = dst.join(entry.file_name());
+        if path.is_dir() {
+            copy_dir_recursive(&path, &target)?;
+        } else {
+            fs::copy(&path, &target)?;
+        }
+    }
+    Ok(())
 }

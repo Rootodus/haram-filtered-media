@@ -4,24 +4,33 @@ use anyhow::{Result, bail};
 use std::env;
 use std::path::PathBuf;
 
-pub(crate) const PLAYER_FEATURES: &[&str] = &["only-gui-no-console", "no-default-video"];
+pub(crate) fn server_features() -> &'static [&'static str] {
+    #[cfg(target_os = "windows")]
+    {
+        &["gui-subsystem"]
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        &[]
+    }
+}
 
 /// Configuration for packaging a specific workspace crate.
 #[derive(Debug, Clone)]
 pub(crate) struct CrateConfig {
-    /// The cargo package name (e.g., "hfm-player").
+    /// The cargo package name (e.g., "hfm-server").
     pub package: &'static str,
-    /// The name of the core engine binary (without extension). This is the binary that does the actual work.
+    /// The name of the core engine binary (without extension).
     pub core_bin: &'static str,
     /// The name to rename the core binary to after copying to `lib/` (without extension).
     pub core_renamed: &'static str,
-    /// The name of the launcher binary (without extension). This is the thin wrapper that starts the core.
+    /// The name of the launcher binary (without extension).
     pub launcher_bin: &'static str,
-    /// The subdirectory under `dist/` (e.g., "hfm-player").
+    /// The subdirectory under `dist/` (e.g., "hfm-server").
     pub dist_subdir: &'static str,
-    /// Prefix for the final archive (e.g., "hfm-player").
+    /// Prefix for the final archive (e.g., "hfm-server").
     pub archive_prefix: &'static str,
-    /// Whether this crate needs OpenVINO bundled.
+    /// Whether this crate needs OpenVINO bundled (Linux only).
     pub needs_openvino: bool,
     /// Whether this crate needs the ONNX models.
     pub needs_models: bool,
@@ -55,40 +64,24 @@ impl CrateConfig {
 /// Registry of all known distributable crates.
 pub(crate) fn get_config(name: &str) -> Result<&'static CrateConfig> {
     match name {
-        "hfm-player" => Ok(&CrateConfig {
-            package: "hfm-player",
-            core_bin: "hfm-player",
-            core_renamed: "hfm-player-core",
+        "hfm-server" => Ok(&CrateConfig {
+            package: "hfm-server",
+            core_bin: "hfm-server",
+            core_renamed: "hfm-server-core",
             launcher_bin: "launcher",
-            dist_subdir: "hfm-player",
-            archive_prefix: "hfm-player",
-            needs_openvino: true,
+            dist_subdir: "hfm-server",
+            archive_prefix: "hfm-server",
+            needs_openvino: cfg!(target_os = "linux"),
             needs_models: true,
             needs_ytdlp: true,
         }),
-        // Add future crates here, e.g.:
-        // "hfm-cli" => Ok(&CrateConfig {
-        //     package: "hfm-cli",
-        //     core_bin: "hfm-cli",
-        //     core_renamed: "hfm-cli",
-        //     launcher_bin: "hfm-cli",  // no separate launcher
-        //     dist_subdir: "hfm-cli",
-        //     archive_prefix: "hfm-cli",
-        //     needs_openvino: false,
-        //     needs_models: false,
-        //     needs_ytdlp: false,
-        // }),
         _ => bail!("Unknown crate for packaging: {}", name),
     }
 }
 
 /// Returns the workspace root directory.
-///
-/// Since this crate is at `workspace_root/xtask/`, we need to go up one level
-/// from `CARGO_MANIFEST_DIR` to get the actual workspace root.
 pub(super) fn workspace_root() -> PathBuf {
     let manifest_dir = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
-    // Go up one level: from /xtask/ to / (the workspace root)
     manifest_dir.parent().unwrap().to_path_buf()
 }
 

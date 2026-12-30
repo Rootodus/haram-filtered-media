@@ -9,8 +9,6 @@ publish = false
 anyhow = { workspace = true }
 reqwest = { workspace = true, features = ["blocking", "json"] }
 zip = { workspace = true }
-tar = { workspace = true }
-flate2 = { workspace = true }
 walkdir = { workspace = true }
 
 [lints]
