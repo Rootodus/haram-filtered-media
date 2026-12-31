@@ -90,19 +90,18 @@ Goal: Move media demuxing, `yt-dlp`, and A/V sync into `hfm-media`, stream filte
 ---
 
 ## 4. Text Filter Upgrade (`crates/hfm-text` + `crates/hfm-ml` + `/ws/text`)
-Goal: Extract text filtering into a dedicated crate and replace `bart-base-detox` with an automatic, permissive 2-stage CPU pipeline (`~30–60 MB` 1-pass gate + `60M` `T5-small` distiller on flagged blocks) that outputs fluent prose without word-level telegraph deletion or `1B+` LLM memory walls.
+Goal: Extract text filtering into a dedicated crate and replace `bart-base-detox` with a fully automatic, permissive 2-stage CPU pipeline (`~30–60 MB` binary gate + `60M` `T5-small` distiller on flagged blocks) with zero manual UI friction.
 
 - [ ] **Extract text filtering into a dedicated `crates/hfm-text` crate:**
   - Mirror `crates/hfm-media` by moving text chunking, sliding context windows (`[n-2..n]`), lexical rules, and filtering policy orchestration out of `crates/hfm-server` / `crates/hfm-ml` into a standalone `crates/hfm-text` crate (keeping ONNX session ownership in `hfm-ml`).
 - [ ] **Replace `s-nlp/bart-base-detox` with a permissive 2-stage CPU pipeline (`crates/hfm-ml/src/text/` & `crates/hfm-text`):**
-  - **Stage 1 — 1-pass encoder gate (`Apache-2.0` / `MIT`, `~30–60 MB` INT8 ONNX, `<5 ms` CPU):** Classify visible chunks (`profanity`, `shirk_kufr`, `intoxicants`, `immodest`). Clean chunks return `safe: true` and stay untouched on the page.
-  - **Stage 2 — Automatic distillation on flagged blocks (`T5-small` / `Flan-T5-small` `60M` INT8 ONNX, `Apache-2.0`, `~60 MB` RAM, `~15–30 ms` CPU):** Fine-tune a `60M` seq2seq model on synthetic `(noisy/harmful input -> "[SUMMARY: <clean factual takeaway>]" | "[NO_INFO]")` pairs—registering `[NO_INFO]` as a single special token ID so pure noise decodes in 1 step without word collisions—and run it automatically *only* when Stage 1 returns `safe: false`:
-    - **Input:** Single flagged text chunk (`≤512` tokens, code blocks already stripped).
-    - **Output contract:** Either the `[NO_INFO]` special token (when the chunk contains zero factual/technical signal, causing the extension to blur the block with `[No useful info]`) or `[SUMMARY: ...]` containing 1–2 neutral sentences with *only* the safe factual/technical points (replacing the block's visible text in place, with click-to-reveal original).
+  - **Stage 1 — Binary 1-pass encoder gate (`Apache-2.0` / `MIT`, `~30–60 MB` INT8 ONNX, `<5 ms` CPU):** Score visible chunks (`safe: bool`, covering profanity, `shirk`/`kufr`, intoxicants, immodest content, and so on, in one unified binary head). Clean chunks (`safe: true`) stay untouched on the page.
+  - **Stage 2 — Automatic distillation on flagged blocks (`T5-small` / `Flan-T5-small` `60M` INT8 ONNX, `Apache-2.0`, `~60 MB` RAM, `~15–30 ms` CPU):** Fine-tune a `60M` seq2seq model on synthetic `(noisy/harmful input -> "[SUMMARY: <clean factual takeaway>]" | "[NO_INFO]")` pairs—registering `[NO_INFO]` as a single special token ID so pure noise decodes in 1 step—and run it automatically *only* when Stage 1 returns `safe: false`:
+    - **Input:** Single flagged text chunk (`≤512` tokens, `<pre>`/`<code>` blocks already stripped).
+    - **Output contract:** Either `[NO_INFO]` (blurring the block in place with `[No useful info]`) or `[SUMMARY: ...]` containing 1–2 neutral sentences with *only* the safe factual/technical points (replacing the block's text in place, with click-to-reveal original).
   - Document the new models and licenses in `THIRD_PARTY_LICENSES.md`.
-- [ ] **Implement viewport queue, in-place replacement & optional DOM element picker (`extensions/hfm-extension`):**
-  - **Automatic DOM flow (`content.ts`):** Skip `<pre>`/`<code>` elements, queue visible text blocks via `IntersectionObserver` (`≤512` tokens per chunk, bounded concurrency), leave `safe: true` blocks untouched, and replace flagged blocks in-place with either the distilled summary or a blurred `[No useful info]` badge (with click-to-reveal original text).
-  - **Manual DOM element picker (optional override):** Add a ~35-line vanilla TS hover/click element picker (`mousemove` + `elementFromPoint` highlight overlay, `Escape` to cancel) so the user can manually click *any* element (including unflagged rambling/edge-case blocks) to force-distill it via `T5-small` (or an optional external Ollama/OpenAI HTTP endpoint).
+- [ ] **Implement viewport-queued in-place text filtering (`extensions/hfm-extension`):**
+  - Skip `<pre>`/`<code>` elements in `content.ts`, queue visible text blocks via `IntersectionObserver` (`≤512` tokens per chunk, bounded concurrency), leave `safe: true` blocks untouched, and replace `safe: false` blocks in-place with either the `[SUMMARY: ...]` takeaway or a blurred `[No useful info]` badge (with click-to-reveal original text).
 - [ ] **Wire `/ws/text` in `crates/hfm-server` and retire `extensions/hfm-text-filter`:**
   - Connect `MutationObserver` text node batching on allowlisted sites to `/ws/text` (requiring per-launch auth token) and delete `extensions/hfm-text-filter` once integrated into `extensions/hfm-extension`.
 
