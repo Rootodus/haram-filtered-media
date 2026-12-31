@@ -90,17 +90,17 @@ Goal: Move media demuxing, `yt-dlp`, and A/V sync into `hfm-media`, stream filte
 ---
 
 ## 4. Text Filter Upgrade (`crates/hfm-text` + `crates/hfm-ml` + `/ws/text`)
-Goal: Extract text filtering into a dedicated crate, replace the restricted detox model with a fast permissive CPU classifier, and handle high-signal informational sites without heavy generation overhead.
+Goal: Extract text filtering into a dedicated crate, replace the restricted detox model with a tiny permissive 1-pass CPU encoder (`~30–60 MB` INT8), and keep generative LLM extraction strictly opt-in via a DOM element picker.
 
 - [ ] **Extract text filtering into a dedicated `crates/hfm-text` crate:**
   - Mirror `crates/hfm-media` by moving text chunking, sliding context windows (`[n-2..n]`), lexical rules, and filtering policy orchestration out of `crates/hfm-server` / `crates/hfm-ml` into a standalone `crates/hfm-text` crate (keeping ONNX session ownership in `hfm-ml`).
-- [ ] **Replace `s-nlp/bart-base-detox` with a permissive 1-pass CPU classifier (`crates/hfm-ml/src/text/` & `crates/hfm-text`):**
-  - Swap `bart-base-detox` (`OpenRAIL++`, profanity-only seq2seq) for a lightweight (`Apache-2.0` / `MIT`, INT8 ONNX) 1-pass encoder classifier (`MiniLM` / `DeBERTa-v3-xsmall`) paired with fast lexical rules to detect broader semantic categories (`profanity`, `shirk_kufr`, `intoxicants`, `immodest`) alongside utility/detoxifiability (`salvageable_signal` vs. `non_detoxifiable_noise`).
+- [ ] **Replace `s-nlp/bart-base-detox` with a tiny permissive 1-pass CPU classifier (`crates/hfm-ml/src/text/` & `crates/hfm-text`):**
+  - Swap `bart-base-detox` (`OpenRAIL++` seq2seq) for a lightweight (`Apache-2.0` / `MIT`, `~30–60 MB` INT8 ONNX) 1-pass encoder classifier (`MiniLM` / `DeBERTa-v3-xsmall`) paired with fast lexical rules to detect broader semantic categories (`profanity`, `shirk_kufr`, `intoxicants`, `immodest`) in `<5 ms` on CPU—with zero `1B+` generative models bundled in `hfm-server`.
   - Document the new model and license in `THIRD_PARTY_LICENSES.md`.
-- [ ] **Implement viewport-queued 1-pass blur & manual click-to-distill (`crates/hfm-text` & `extensions/hfm-extension`):**
-  - **Viewport-only 1-pass classification:** Queue visible text blocks via `IntersectionObserver` (bounded chunk size `≤512` tokens and concurrency limit) so CPU/iGPU never chokes on massive pages.
-  - **In-place blur by default (zero auto-generation):** Blur flagged text blocks in place with click-to-reveal (mirroring the image filter's zero-layout-shift UX), avoiding both brittle DOM container collapsing and automatic LLM memory-bandwidth bottlenecks.
-  - **Manual click-to-distill (opt-in LLM):** Only invoke a small local LLM / Ollama endpoint when the user explicitly clicks a **"Distill Useful Info"** action on a single flagged block (capped context window), extracting 1–2 neutral factual sentences or `[No useful info]`.
+- [ ] **Implement viewport-queued in-place blur & DOM element picker for opt-in LLM distillation (`crates/hfm-text` & `extensions/hfm-extension`):**
+  - **Code-block exclusion & viewport queue:** Skip `<pre>`/`<code>` elements in `content.ts` and queue visible text blocks via `IntersectionObserver` (`≤512` tokens per chunk, bounded concurrency) so CPU/iGPU never stalls on large pages.
+  - **In-place blur by default:** Blur flagged text blocks in place with click-to-reveal (mirroring the image filter's zero-layout-shift UX) rather than brittle DOM container collapsing or loud `[CENSORED]` placeholders.
+  - **uBlock-style DOM element picker (opt-in small LLM):** Add a lightweight (~35-line vanilla TS `mousemove` + `elementFromPoint` + fixed highlight overlay, `Escape` to cancel) element picker triggered via popup/shortcut/context menu so the user can click any specific noisy element to send its text (excluding `<pre>`/`<code>`) to an optional external OpenAI/Ollama HTTP endpoint, extracting 1–2 neutral factual sentences or `[No useful info]`.
 - [ ] **Wire `/ws/text` in `crates/hfm-server` and retire `extensions/hfm-text-filter`:**
   - Connect `MutationObserver` text node batching on allowlisted sites to `/ws/text` (requiring per-launch auth token) and delete `extensions/hfm-text-filter` once integrated into `extensions/hfm-extension`.
 
