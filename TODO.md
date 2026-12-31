@@ -89,18 +89,20 @@ Goal: Move media demuxing, `yt-dlp`, and A/V sync into `hfm-media`, stream filte
 
 ---
 
-## 4. Text Filter Upgrade (`crates/hfm-ml` + `/ws/text`)
-Goal: Replace the placeholder detox model with a permissively licensed model capable of catching broader semantic categories beyond profanity.
+## 4. Text Filter Upgrade (`crates/hfm-text` + `crates/hfm-ml` + `/ws/text`)
+Goal: Extract text filtering into a dedicated crate, replace the restricted detox model with a fast permissive CPU classifier, and handle high-signal informational sites without heavy generation overhead.
 
 - [ ] **Extract text filtering into a dedicated `crates/hfm-text` crate:**
-  - Mirror the `crates/hfm-media` architecture by moving text chunking, regex fallback, and semantic classification orchestration out of `crates/hfm-server` / `crates/hfm-ml` into a standalone `crates/hfm-text` crate (keeping ONNX session ownership in `hfm-ml`).
-  - Wire `/ws/text` in `crates/hfm-server` to delegate to `hfm-text`.
-- [ ] **Replace `s-nlp/bart-base-detox` (`crates/hfm-ml/src/text/`):**
-  - Swap `bart-base-detox` (`OpenRAIL++` use-restriction license, profanity-only scope) for a permissive (`MIT` / `Apache-2.0`) model/classifier capable of detecting broader harmful/immodest semantic categories (explicit descriptions, romance/erotica, etc.) alongside regex fallback.
+  - Mirror `crates/hfm-media` by moving text chunking, sliding context windows (`[n-2..n]`), lexical rules, and filtering policy orchestration out of `crates/hfm-server` / `crates/hfm-ml` into a standalone `crates/hfm-text` crate (keeping ONNX session ownership in `hfm-ml`).
+- [ ] **Replace `s-nlp/bart-base-detox` with a permissive 1-pass CPU classifier (`crates/hfm-ml/src/text/` & `crates/hfm-text`):**
+  - Swap `bart-base-detox` (`OpenRAIL++`, profanity-only seq2seq) for a lightweight (`Apache-2.0` / `MIT`, INT8 ONNX) 1-pass encoder classifier (`MiniLM` / `DeBERTa-v3-xsmall`) paired with fast lexical rules to detect broader semantic categories (`profanity`, `shirk_kufr`, `intoxicants`, `immodest`) alongside utility/detoxifiability (`salvageable_signal` vs. `non_detoxifiable_noise`).
   - Document the new model and license in `THIRD_PARTY_LICENSES.md`.
-- [ ] **Wire `/ws/text` in `crates/hfm-server` and text DOM observer in `extensions/hfm-extension`:**
-  - Connect `MutationObserver` text node batching on allowlisted sites to `/ws/text` (requiring per-launch auth token).
-  - Retire `extensions/hfm-text-filter` once text filtering is integrated into `extensions/hfm-extension`.
+- [ ] **Implement context-aware triage & low-distraction DOM handling (`crates/hfm-text` & `extensions/hfm-extension`):**
+  - **Scope & coupling:** Apply site-profiled rules on user-allowlisted informational/social sites (collapsing whole social post cards when flagged and short-circuiting paired `/ws/image` checks in the same container, while preserving standalone useful sentences in long articles).
+  - **No `[CENSORED]` tombstones:** Default to quiet removal indicators (subtle collapsed block with category label or silent token deletion) rather than loud bracketed placeholders or risky silent hiding.
+  - **Optional useful-info distiller:** Support an opt-in local LLM / OpenAI-compatible endpoint (e.g., Ollama) invoked *only* on flagged blocks to extract clean factual takeaways into 1–2 neutral sentences (or output `[No useful info]`).
+- [ ] **Wire `/ws/text` in `crates/hfm-server` and retire `extensions/hfm-text-filter`:**
+  - Connect `MutationObserver` text node batching on allowlisted sites to `/ws/text` (requiring per-launch auth token) and delete `extensions/hfm-text-filter` once integrated into `extensions/hfm-extension`.
 
 ---
 
