@@ -90,16 +90,16 @@ Goal: Move media demuxing, `yt-dlp`, and A/V sync into `hfm-media`, stream filte
 ---
 
 ## 4. Text Filter Upgrade (`crates/hfm-text` + `crates/hfm-ml` + `/ws/text`)
-Goal: Extract text filtering into a dedicated crate and replace `bart-base-detox` (`OpenRAIL++`) with a permissive, fast CPU pipeline—shipping **Phase 4A** (pure-Rust classical binary gate + in-place blur) first, followed by **Phase 4B** (`60M` `T5-small` distillation on flagged blocks) later.
+Goal: Extract text filtering into a dedicated crate and replace `bart-base-detox` (`OpenRAIL++`) with a permissive, fast CPU pipeline—shipping **Phase 4A** (classical `skl2onnx` binary gate + in-place blur) first, followed by **Phase 4B** (`60M` `T5-small` distillation on flagged blocks) later.
 
 ### Phase 4A — Fast Classical Gate & In-Place Blur (Ship First)
 - [ ] **1. Extract text filtering into `crates/hfm-text`:**
   - Mirror `crates/hfm-media` by moving text chunking, sliding context windows (`[n-2..n]`), lexical rules, and filtering policy orchestration out of `crates/hfm-server` / `crates/hfm-ml` into a standalone `crates/hfm-text` crate (keeping ONNX session ownership in `hfm-ml`).
 - [ ] **2. Curate classification dataset, hard negatives & Golden Regression Eval Set:**
   - Combine clean real-world technical/article excerpts (`safe: true`) with **contextual hard negatives** (non-exhaustive: rubbing alcohol, Islamic rulings on intoxicants, labeled `safe: true` to prevent keyword false positives) and `safe: false` examples (profanity, `shirk`/`kufr`, intoxicants, immodest content, and so on).
-  - Lock a fixed **Golden Regression Eval Set** (`must_pass` + `must_flag` examples) to gate every trained model artifact before deployment.
-- [ ] **3. Train & integrate Stage 1 pure-Rust classical binary gate (`crates/hfm-text` & `xtask`):**
-  - Implement a fast pure-Rust training command (e.g., `cargo xtask train-text-gate` using `TF-IDF` word/char n-grams + `linfa` Logistic Regression / Linear SVM, `<1 s` local CPU training, `<0.5 ms` inference, `<5 MB` serialized weights) outputting a single binary `safe: bool` decision, paired with deterministic lexical overrides in `crates/hfm-text`.
+  - Lock a fixed **Golden Regression Eval Set** (`must_pass` + `must_flag` examples) to gate every exported `.onnx` model before deployment.
+- [ ] **3. Train & integrate Stage 1 classical binary gate (`TF-IDF` + Linear `skl2onnx`) (`crates/hfm-ml/src/text/` & `crates/hfm-text`):**
+  - Add a dev-only Python training script (`train_text_gate.py` using `scikit-learn` word + char n-grams + Logistic Regression/Linear SVM -> `skl2onnx`, `<5 MB` ONNX, `<1 s` local CPU training, `<0.5 ms` Rust `ort` inference) outputting a single binary `safe: bool` decision, paired with deterministic lexical overrides in `crates/hfm-text`.
   - Document the new model/pipeline and licenses in `THIRD_PARTY_LICENSES.md`.
 - [ ] **4. Wire `/ws/text`, viewport-queued in-place blur & retire `extensions/hfm-text-filter`:**
   - Skip `<pre>`/`<code>` elements in `content.ts`, queue visible text blocks via `IntersectionObserver` (`≤512` tokens per chunk, bounded concurrency) to `/ws/text` (using existing `auth.rs` / `server.json` auth), leave `safe: true` blocks untouched, and blur `safe: false` blocks in-place (with click-to-reveal original text).
