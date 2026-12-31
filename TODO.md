@@ -97,10 +97,10 @@ Goal: Extract text filtering into a dedicated crate, replace the restricted deto
 - [ ] **Replace `s-nlp/bart-base-detox` with a permissive 1-pass CPU classifier (`crates/hfm-ml/src/text/` & `crates/hfm-text`):**
   - Swap `bart-base-detox` (`OpenRAIL++`, profanity-only seq2seq) for a lightweight (`Apache-2.0` / `MIT`, INT8 ONNX) 1-pass encoder classifier (`MiniLM` / `DeBERTa-v3-xsmall`) paired with fast lexical rules to detect broader semantic categories (`profanity`, `shirk_kufr`, `intoxicants`, `immodest`) alongside utility/detoxifiability (`salvageable_signal` vs. `non_detoxifiable_noise`).
   - Document the new model and license in `THIRD_PARTY_LICENSES.md`.
-- [ ] **Implement context-aware triage & low-distraction DOM handling (`crates/hfm-text` & `extensions/hfm-extension`):**
-  - **In-place blur / quiet indicator (no brittle DOM collapsing or `[CENSORED]` text):** Blur flagged text blocks in place with a subtle hover/click-to-reveal option (mirroring the image filter's zero-layout-shift UX) rather than guessing parent post containers across arbitrary sites or inserting loud `[CENSORED]` placeholders.
-  - **Cross-modal short-circuiting:** When an image and short caption share an obvious semantic wrapper (`<figure>`, `<article>`), skip redundant `/ws/image` or `/ws/text` calls if one is already flagged.
-  - **Optional useful-info distiller:** Support an opt-in local LLM / OpenAI-compatible endpoint (e.g., Ollama) invoked *only* on flagged blocks to extract clean factual takeaways into 1–2 neutral sentences (or output `[No useful info]`).
+- [ ] **Implement viewport-queued 1-pass blur & manual click-to-distill (`crates/hfm-text` & `extensions/hfm-extension`):**
+  - **Viewport-only 1-pass classification:** Queue visible text blocks via `IntersectionObserver` (bounded chunk size `≤512` tokens and concurrency limit) so CPU/iGPU never chokes on massive pages.
+  - **In-place blur by default (zero auto-generation):** Blur flagged text blocks in place with click-to-reveal (mirroring the image filter's zero-layout-shift UX), avoiding both brittle DOM container collapsing and automatic LLM memory-bandwidth bottlenecks.
+  - **Manual click-to-distill (opt-in LLM):** Only invoke a small local LLM / Ollama endpoint when the user explicitly clicks a **"Distill Useful Info"** action on a single flagged block (capped context window), extracting 1–2 neutral factual sentences or `[No useful info]`.
 - [ ] **Wire `/ws/text` in `crates/hfm-server` and retire `extensions/hfm-text-filter`:**
   - Connect `MutationObserver` text node batching on allowlisted sites to `/ws/text` (requiring per-launch auth token) and delete `extensions/hfm-text-filter` once integrated into `extensions/hfm-extension`.
 
