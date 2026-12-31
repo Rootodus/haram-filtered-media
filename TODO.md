@@ -94,9 +94,12 @@ Goal: Extract text filtering into a dedicated crate and replace `bart-base-detox
 
 - [ ] **Extract text filtering into a dedicated `crates/hfm-text` crate:**
   - Mirror `crates/hfm-media` by moving text chunking, sliding context windows (`[n-2..n]`), lexical rules, and filtering policy orchestration out of `crates/hfm-server` / `crates/hfm-ml` into a standalone `crates/hfm-text` crate (keeping ONNX session ownership in `hfm-ml`).
+- [ ] **Generate synthetic training dataset & hard negatives (Colab/Kaggle T4 fine-tuning):**
+  - Combine clean real-world technical/article excerpts (`safe: true`) with **contextual hard negatives** (non-exhaustive: rubbing alcohol, Islamic rulings on intoxicants, labeled `safe: true` to prevent keyword false positives).
+  - Generate `safe: false` training pairs via teacher-LLM perturbation: inject realistic profanity, slang, drinking banter, or memes around real technical paragraphs (`-> "[SUMMARY: <original clean takeaway>]"`) alongside pure noise/flamewar/meme samples (`-> "[NO_INFO]"`).
 - [ ] **Replace `s-nlp/bart-base-detox` with a permissive 2-stage CPU pipeline (`crates/hfm-ml/src/text/` & `crates/hfm-text`):**
   - **Stage 1 — Binary 1-pass encoder gate (`Apache-2.0` / `MIT`, `~30–60 MB` INT8 ONNX, `<5 ms` CPU):** Score visible chunks (`safe: bool`, covering profanity, `shirk`/`kufr`, intoxicants, immodest content, and so on, in one unified binary head). Clean chunks (`safe: true`) stay untouched on the page.
-  - **Stage 2 — Automatic distillation on flagged blocks (`T5-small` / `Flan-T5-small` `60M` INT8 ONNX, `Apache-2.0`, `~60 MB` RAM, `~15–30 ms` CPU):** Fine-tune a `60M` seq2seq model on synthetic `(noisy/harmful input -> "[SUMMARY: <clean factual takeaway>]" | "[NO_INFO]")` pairs—registering `[NO_INFO]` as a single special token ID so pure noise decodes in 1 step—and run it automatically *only* when Stage 1 returns `safe: false`:
+  - **Stage 2 — Automatic distillation on flagged blocks (`T5-small` / `Flan-T5-small` `60M` INT8 ONNX, `Apache-2.0`, `~60 MB` RAM, `~15–30 ms` CPU):** Fine-tune a `60M` seq2seq model on the synthetic pairs—registering `[NO_INFO]` as a single special token ID so pure noise decodes in 1 step—and run it automatically *only* when Stage 1 returns `safe: false`:
     - **Input:** Single flagged text chunk (`≤512` tokens, `<pre>`/`<code>` blocks already stripped).
     - **Output contract:** Either `[NO_INFO]` (blurring the block in place with `[No useful info]`) or `[SUMMARY: ...]` containing 1–2 neutral sentences with *only* the safe factual/technical points (replacing the block's text in place, with click-to-reveal original).
   - Document the new models and licenses in `THIRD_PARTY_LICENSES.md`.
