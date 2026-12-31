@@ -90,22 +90,25 @@ Goal: Move media demuxing, `yt-dlp`, and A/V sync into `hfm-media`, stream filte
 ---
 
 ## 4. Text Filter Upgrade (`crates/hfm-text` + `crates/hfm-ml` + `/ws/text`)
-Goal: Extract text filtering into a dedicated crate and replace `bart-base-detox` (`OpenRAIL++`) with an automatic, permissive 2-stage CPU pipeline—shipping **Milestone 1** (fast classical `skl2onnx` binary gate + in-place blur) first, with **Milestone 2** (`60M` `T5-small` distillation on flagged blocks) designed as a drop-in upgrade later.
+Goal: Extract text filtering into a dedicated crate and replace `bart-base-detox` (`OpenRAIL++`) with a permissive, fast CPU pipeline—shipping **Phase 4A** (classical `skl2onnx` binary gate + in-place blur) first, followed by **Phase 4B** (`60M` `T5-small` distillation on flagged blocks) later.
 
-- [ ] **Extract text filtering into a dedicated `crates/hfm-text` crate:**
+### Phase 4A — Fast Classical Gate & In-Place Blur (Ship First)
+- [ ] **1. Extract text filtering into `crates/hfm-text`:**
   - Mirror `crates/hfm-media` by moving text chunking, sliding context windows (`[n-2..n]`), lexical rules, and filtering policy orchestration out of `crates/hfm-server` / `crates/hfm-ml` into a standalone `crates/hfm-text` crate (keeping ONNX session ownership in `hfm-ml`).
-- [ ] **Curate training dataset, hard negatives & Golden Regression Eval Set:**
-  - Combine clean real-world technical/article excerpts (`safe: true`) with **contextual hard negatives** (non-exhaustive: rubbing alcohol, Islamic rulings on intoxicants, labeled `safe: true` to prevent keyword false positives).
-  - Generate `safe: false` pairs via teacher-LLM perturbation: inject realistic profanity, slang, drinking banter, or memes around real technical paragraphs (`-> "[SUMMARY: <original clean takeaway>]"`) alongside pure noise/flamewar/meme samples (`-> "[NO_INFO]"`).
-  - Maintain a fixed **Golden Regression Eval Set** (`must_pass` + `must_flag` examples) to verify every exported `.onnx` model before deployment.
-- [ ] **Milestone 1 (Now) — Fast Classical Binary Gate (`TF-IDF` + Linear `skl2onnx`) (`crates/hfm-ml/src/text/` & `crates/hfm-text`):**
-  - Build a reproducible Python training script (`scikit-learn` word + char n-grams + Logistic Regression/Linear SVM -> `skl2onnx`, `<5 MB` ONNX, `<1 s` local CPU training, `<0.5 ms` inference) outputting a single binary `safe: bool` decision across profanity, `shirk`/`kufr`, intoxicants, immodest content, and so on, paired with deterministic lexical overrides in `crates/hfm-text`.
+- [ ] **2. Curate classification dataset, hard negatives & Golden Regression Eval Set:**
+  - Combine clean real-world technical/article excerpts (`safe: true`) with **contextual hard negatives** (non-exhaustive: rubbing alcohol, Islamic rulings on intoxicants, labeled `safe: true` to prevent keyword false positives) and `safe: false` examples (profanity, `shirk`/`kufr`, intoxicants, immodest content, and so on).
+  - Lock a fixed **Golden Regression Eval Set** (`must_pass` + `must_flag` examples) to gate every exported `.onnx` model before deployment.
+- [ ] **3. Train & integrate Stage 1 classical binary gate (`TF-IDF` + Linear `skl2onnx`) (`crates/hfm-ml/src/text/` & `crates/hfm-text`):**
+  - Build a reproducible Python training script (`scikit-learn` word + char n-grams + Logistic Regression/Linear SVM -> `skl2onnx`, `<5 MB` ONNX, `<1 s` local CPU training, `<0.5 ms` inference) outputting a single binary `safe: bool` decision, paired with deterministic lexical overrides in `crates/hfm-text`.
   - Document the new model/pipeline and licenses in `THIRD_PARTY_LICENSES.md`.
-- [ ] **Implement viewport-queued in-place text filtering & wire `/ws/text` (`crates/hfm-server` & `extensions/hfm-extension`):**
+- [ ] **4. Wire `/ws/text`, viewport-queued in-place blur & retire `extensions/hfm-text-filter`:**
   - Skip `<pre>`/`<code>` elements in `content.ts`, queue visible text blocks via `IntersectionObserver` (`≤512` tokens per chunk, bounded concurrency) to `/ws/text` (requiring per-launch auth token), leave `safe: true` blocks untouched, and blur `safe: false` blocks in-place (with click-to-reveal original text).
   - Delete `extensions/hfm-text-filter` once integrated into `extensions/hfm-extension`.
-- [ ] **Milestone 2 (Later) — Automatic Distillation on Flagged Blocks (`T5-small` / `Flan-T5-small` `60M` INT8 ONNX, `Apache-2.0`, `~60 MB` RAM, `~15–30 ms` CPU):**
-  - Fine-tune a `60M` seq2seq model on the synthetic pairs—registering `[NO_INFO]` as a single special token ID so pure noise decodes in 1 step—and plug it into `crates/hfm-text` *only* when Stage 1 returns `safe: false`:
+
+### Phase 4B — Automatic Distillation on Flagged Blocks (Drop-In Upgrade Later)
+- [ ] **5. Fine-tune & plug in Stage 2 distiller (`T5-small` / `Flan-T5-small` `60M` INT8 ONNX, `Apache-2.0`, `~60 MB` RAM, `~15–30 ms` CPU):**
+  - Generate synthetic `(noisy/harmful input -> "[SUMMARY: <clean factual takeaway>]" | "[NO_INFO]")` pairs via teacher-LLM perturbation around real technical paragraphs + pure noise samples, registering `[NO_INFO]` as a single special token ID so pure noise decodes in 1 step.
+  - Fine-tune on Colab/Kaggle T4 and plug into `crates/hfm-text` *only* when Stage 1 returns `safe: false`:
     - **Input:** Single flagged text chunk (`≤512` tokens, `<pre>`/`<code>` blocks already stripped).
     - **Output contract:** Either `[NO_INFO]` (blurring the block in place with `[No useful info]`) or `[SUMMARY: ...]` containing 1–2 neutral sentences with *only* the safe factual/technical points (replacing the block's text in place, with click-to-reveal original).
 
