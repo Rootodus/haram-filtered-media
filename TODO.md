@@ -90,17 +90,17 @@ Goal: Move media demuxing, `yt-dlp`, and A/V sync into `hfm-media`, stream filte
 ---
 
 ## 4. Text Filter Upgrade (`crates/hfm-text` + `crates/hfm-ml` + `/ws/text`)
-Goal: Extract text filtering into a dedicated crate, replace the restricted detox model with a tiny permissive 1-pass CPU encoder (`~30–60 MB` INT8), and keep generative LLM extraction strictly opt-in via a DOM element picker.
+Goal: Extract text filtering into a dedicated crate and replace `bart-base-detox` with a fast permissive CPU pipeline (`~30–60 MB` 1-pass gate + automatic tiny `60M` `T5-small` distiller on flagged blocks) that outputs fluent prose without telegraph-style word deletion or heavy `1B+` LLM overhead.
 
 - [ ] **Extract text filtering into a dedicated `crates/hfm-text` crate:**
   - Mirror `crates/hfm-media` by moving text chunking, sliding context windows (`[n-2..n]`), lexical rules, and filtering policy orchestration out of `crates/hfm-server` / `crates/hfm-ml` into a standalone `crates/hfm-text` crate (keeping ONNX session ownership in `hfm-ml`).
-- [ ] **Replace `s-nlp/bart-base-detox` with a tiny permissive 1-pass CPU classifier (`crates/hfm-ml/src/text/` & `crates/hfm-text`):**
-  - Swap `bart-base-detox` (`OpenRAIL++` seq2seq) for a lightweight (`Apache-2.0` / `MIT`, `~30–60 MB` INT8 ONNX) 1-pass encoder classifier (`MiniLM` / `DeBERTa-v3-xsmall`) paired with fast lexical rules to detect broader semantic categories (`profanity`, `shirk_kufr`, `intoxicants`, `immodest`) in `<5 ms` on CPU—with zero `1B+` generative models bundled in `hfm-server`.
-  - Document the new model and license in `THIRD_PARTY_LICENSES.md`.
-- [ ] **Implement viewport-queued in-place blur & DOM element picker for opt-in LLM distillation (`crates/hfm-text` & `extensions/hfm-extension`):**
-  - **Code-block exclusion & viewport queue:** Skip `<pre>`/`<code>` elements in `content.ts` and queue visible text blocks via `IntersectionObserver` (`≤512` tokens per chunk, bounded concurrency) so CPU/iGPU never stalls on large pages.
-  - **In-place blur by default:** Blur flagged text blocks in place with click-to-reveal (mirroring the image filter's zero-layout-shift UX) rather than brittle DOM container collapsing or loud `[CENSORED]` placeholders.
-  - **uBlock-style DOM element picker (opt-in small LLM):** Add a lightweight (~35-line vanilla TS `mousemove` + `elementFromPoint` + fixed highlight overlay, `Escape` to cancel) element picker triggered via popup/shortcut/context menu so the user can click any specific noisy element to send its text (excluding `<pre>`/`<code>`) to an optional external OpenAI/Ollama HTTP endpoint, extracting 1–2 neutral factual sentences or `[No useful info]`.
+- [ ] **Replace `s-nlp/bart-base-detox` with a permissive 2-stage CPU pipeline (`crates/hfm-ml/src/text/` & `crates/hfm-text`):**
+  - **Stage 1 — 1-pass encoder gate (`Apache-2.0` / `MIT`, `~30–60 MB` INT8 ONNX, `<5 ms` CPU):** Classify visible chunks (`profanity`, `shirk_kufr`, `intoxicants`, `immodest`) so ~85–95% of clean text passes untouched immediately.
+  - **Stage 2 — Automatic fluent distillation on flagged blocks (`Flan-T5-small` / `T5-small` `60M` INT8 ONNX, `Apache-2.0`, `~60 MB` RAM, `~15–30 ms` CPU):** Automatically extract/rewrite flagged blocks into fluent 1–2 sentence factual takeaways (or `[No useful info]` when pure noise), avoiding choppy word-level telegraph deletion without needing a `1B+` LLM.
+  - Document the new models and licenses in `THIRD_PARTY_LICENSES.md`.
+- [ ] **Implement viewport queue, click-to-reveal & uBlock-style DOM element picker (`crates/hfm-text` & `extensions/hfm-extension`):**
+  - **Code-block exclusion & viewport queue:** Skip `<pre>`/`<code>` elements in `content.ts` and queue visible text blocks via `IntersectionObserver` (`≤512` tokens per chunk, bounded concurrency) with click-to-reveal original text on distilled/filtered blocks.
+  - **uBlock-style DOM element picker (manual override):** Add a lightweight (~35-line vanilla TS `mousemove` + `elementFromPoint` + fixed highlight overlay, `Escape` to cancel) element picker so the user can also click any specific noisy element on demand to distill it via `T5-small` or an optional external Ollama/OpenAI endpoint.
 - [ ] **Wire `/ws/text` in `crates/hfm-server` and retire `extensions/hfm-text-filter`:**
   - Connect `MutationObserver` text node batching on allowlisted sites to `/ws/text` (requiring per-launch auth token) and delete `extensions/hfm-text-filter` once integrated into `extensions/hfm-extension`.
 
