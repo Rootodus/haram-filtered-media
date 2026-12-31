@@ -56,6 +56,8 @@ Goal: Evolve `crates/hfm-text-filter` into `crates/hfm-server` and `extensions/h
     - Use `MutationObserver` + `IntersectionObserver` to process visible/newly added images, send URLs to `background.ts`, and unblur when `/ws/image` returns `safe: true`.
 - [x] **Extension permissions & Clippy pass (`extensions/hfm-extension` & `crates/hfm-ml` / `crates/hfm-server`):**
   - Verified Manifest V3 `permissions` (`activeTab`, `scripting`, `storage`) and `host_permissions` (`<all_urls>`) in `wxt.config.ts`, removed redundant dummy `audio_enabled` model toggle, and resolved all workspace Clippy warnings (`cargo clippy --workspace --all-targets`).
+- [ ] **Allow selecting ML execution backend and audio separation model in `hfm-server`:**
+  - Expose runtime selectors in the `eframe` UI (and CLI/config) to choose the active execution provider (`Auto` / `OpenVINO` / `DirectML` / `CoreML` / `CPU`) and audio separation model (`DTTNet` vs. `UVR-MDX-NET`, when available on disk), reloading the affected worker cleanly on change.
 
 ---
 
@@ -90,6 +92,9 @@ Goal: Move media demuxing, `yt-dlp`, and A/V sync into `hfm-media`, stream filte
 ## 4. Text Filter Upgrade (`crates/hfm-ml` + `/ws/text`)
 Goal: Replace the placeholder detox model with a permissively licensed model capable of catching broader semantic categories beyond profanity.
 
+- [ ] **Extract text filtering into a dedicated `crates/hfm-text` crate:**
+  - Mirror the `crates/hfm-media` architecture by moving text chunking, regex fallback, and semantic classification orchestration out of `crates/hfm-server` / `crates/hfm-ml` into a standalone `crates/hfm-text` crate (keeping ONNX session ownership in `hfm-ml`).
+  - Wire `/ws/text` in `crates/hfm-server` to delegate to `hfm-text`.
 - [ ] **Replace `s-nlp/bart-base-detox` (`crates/hfm-ml/src/text/`):**
   - Swap `bart-base-detox` (`OpenRAIL++` use-restriction license, profanity-only scope) for a permissive (`MIT` / `Apache-2.0`) model/classifier capable of detecting broader harmful/immodest semantic categories (explicit descriptions, romance/erotica, etc.) alongside regex fallback.
   - Document the new model and license in `THIRD_PARTY_LICENSES.md`.
@@ -100,6 +105,8 @@ Goal: Replace the placeholder detox model with a permissively licensed model cap
 ---
 
 ## 5. Performance, Memory, Packaging & Misc (`xtask`)
+- [ ] **Profile `yt-dlp` + QuickJS (`qjs`) YouTube URL resolution latency (`crates/hfm-media/src/ytdlp.rs`):** Measure stage-by-stage timings (subprocess spawn, `qjs` JS challenge execution, format extraction, and stream open) to identify why opening YouTube videos takes a long time and cache/optimize flags where possible.
+- [ ] **Create OpenVINO `.so` symlinks in `target/debug` and `target/release` (per benchmarks doc):** Replicate `xtask`'s Linux OpenVINO `.so` symlink setup directly inside `target/debug` and `target/release` (e.g., via `build.rs` or a dev setup script) so `cargo run` / `cargo test` binaries work out of the box without running `xtask` first, and append the benchmark results/notes into `TODO.md` (or `BENCHMARKS.md`).
 - [ ] **Investigate ~30%+ idle-model CPU usage during video playback (`crates/hfm-media/src/oxide_source.rs`):** Verify whether `oxideav`'s `StreamDecoder` is actually selecting hardware decoding (`vaapi` / `vulkan-video` / `videotoolbox`) vs. falling back to CPU software decode, log the active decoder name, and profile `oxideav_pixfmt::convert` + nearest-neighbor scaling overhead.
 - [ ] **Verify OpenVINO graph optimization level (`crates/hfm-ml/src/config.rs`):**
   - Benchmark `GraphOptimizationLevel::Disable` vs. `GraphOptimizationLevel::Level1` for `ExecutionProvider::OpenVINO` (per OpenVINO recommendations) and update `default_optimization_level()` if latency or cold-start improves.
