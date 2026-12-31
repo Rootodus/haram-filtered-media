@@ -11,7 +11,7 @@
     "SEMANTICS.md",
     "crates/**",
     "xtask/**",
-    "extensions/**"
+    "**/hfm-extension/**"
   ],
   "ignore": {
     "useGitignore": true,
