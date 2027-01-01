@@ -1,6 +1,12 @@
 [workspace]
 resolver = "2"
-members = ["xtask", "crates/hfm-ml", "crates/hfm-media", "crates/hfm-server"]
+members = [
+    "xtask",
+    "crates/hfm-ml",
+    "crates/hfm-media",
+    "crates/hfm-server",
+    "crates/hfm-gui",
+]
 
 [workspace.dependencies]
 mimalloc = "3.7.3"
