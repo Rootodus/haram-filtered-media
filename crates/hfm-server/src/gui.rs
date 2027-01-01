@@ -336,12 +336,13 @@ impl ServerApp {
 
             egui::Grid::new("models_grid")
                 .num_columns(3)
-                .min_col_width(145.0)
-                .spacing([14.0, 10.0])
+                .min_col_width(110.0)
+                .spacing([12.0, 10.0])
                 .show(ui, |ui| {
                     // Row 1: Vision
                     ui.label("Vision (PPHumanSeg)");
                     egui::ComboBox::from_id_salt("vision_backend")
+                        .width(155.0)
                         .selected_text(vision_backend.label())
                         .show_ui(ui, |ui| {
                             for choice in BackendChoice::ALL {
@@ -367,6 +368,7 @@ impl ServerApp {
                     // Row 2: Audio (locked while a /ws/media session is active)
                     ui.add_enabled_ui(!status.audio, |ui| {
                         egui::ComboBox::from_id_salt("audio_model")
+                            .width(175.0)
                             .selected_text(audio_model.display_name())
                             .show_ui(ui, |ui| {
                                 for &m in &self.available_models {
@@ -380,14 +382,11 @@ impl ServerApp {
 
                     ui.add_enabled_ui(!status.audio, |ui| {
                         egui::ComboBox::from_id_salt("audio_backend")
-                            .selected_text(audio_backend.audio_label())
+                            .width(155.0)
+                            .selected_text(audio_backend.label())
                             .show_ui(ui, |ui| {
                                 for choice in BackendChoice::ALL {
-                                    ui.selectable_value(
-                                        &mut audio_backend,
-                                        choice,
-                                        choice.audio_label(),
-                                    );
+                                    ui.selectable_value(&mut audio_backend, choice, choice.label());
                                 }
                             });
                     });
@@ -398,7 +397,7 @@ impl ServerApp {
                     if status.audio {
                         ui.colored_label(STATUS_OK_FG, "Active session");
                     } else {
-                        ui.weak("Per-session (auto-unloads)");
+                        ui.weak("Per-session");
                     }
                     ui.end_row();
 
@@ -497,7 +496,7 @@ impl eframe::App for ServerApp {
 
         CentralPanel::default().show(ui, |ui| {
             ScrollArea::vertical().show(ui, |ui| {
-                let max_w = 540.0_f32.min(ui.available_width());
+                let max_w = 720.0_f32.min(ui.available_width());
                 let side_pad = ((ui.available_width() - max_w) * 0.5).max(0.0);
 
                 ui.horizontal(|ui| {

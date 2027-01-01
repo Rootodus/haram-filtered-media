@@ -57,9 +57,7 @@ impl VisionWorker {
                     }
                 };
 
-
-
-              loop {
+                loop {
                     select_biased! {
                         recv(video_rx) -> msg => match msg {
                             Ok(mut job) => {

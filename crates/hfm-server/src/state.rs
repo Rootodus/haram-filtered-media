@@ -44,38 +44,26 @@ impl Drop for MediaSessionGuard {
 }
 
 #[repr(u8)]
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum BackendChoice {
-    #[default]
-    Auto = 0,
-    Cpu = 1,
-    Gpu = 2,
+    Cpu = 0,
+    Gpu = 1,
 }
 
 impl BackendChoice {
-    pub const ALL: [Self; 3] = [Self::Auto, Self::Cpu, Self::Gpu];
+    pub const ALL: [Self; 2] = [Self::Gpu, Self::Cpu];
 
     pub fn from_u8(v: u8) -> Self {
         match v {
-            1 => Self::Cpu,
-            2 => Self::Gpu,
-            _ => Self::Auto,
+            1 => Self::Gpu,
+            _ => Self::Cpu,
         }
     }
 
-    pub fn label(self) -> String {
+    pub fn label(self) -> &'static str {
         match self {
-            Self::Auto => format!("Auto ({})", Self::gpu_label()),
-            Self::Cpu => "CPU".to_string(),
-            Self::Gpu => Self::gpu_label().to_string(),
-        }
-    }
-
-    pub fn audio_label(self) -> String {
-        match self {
-            Self::Auto => "Auto (CPU)".to_string(),
-            Self::Cpu => "CPU".to_string(),
-            Self::Gpu => Self::gpu_label().to_string(),
+            Self::Cpu => "CPU",
+            Self::Gpu => Self::gpu_label(),
         }
     }
 
@@ -120,26 +108,18 @@ impl BackendChoice {
     }
 
     pub fn to_vision_config(self) -> SessionConfig {
-        match self {
-            Self::Auto => SessionConfig::video_default(),
-            Self::Cpu => {
-                let mut cfg = SessionConfig::video_default();
-                cfg.provider = ExecutionProvider::Cpu;
-                cfg.optimization_level = cfg.provider.default_optimization_level();
-                cfg
-            }
-            Self::Gpu => {
-                let mut cfg = SessionConfig::video_default();
-                cfg.provider = Self::platform_gpu_provider();
-                cfg.optimization_level = cfg.provider.default_optimization_level();
-                cfg
-            }
-        }
+        let mut cfg = SessionConfig::video_default();
+        cfg.provider = match self {
+            Self::Cpu => ExecutionProvider::Cpu,
+            Self::Gpu => Self::platform_gpu_provider(),
+        };
+        cfg.optimization_level = cfg.provider.default_optimization_level();
+        cfg
     }
 
     pub fn to_audio_provider(self) -> ExecutionProvider {
         match self {
-            Self::Auto | Self::Cpu => ExecutionProvider::Cpu,
+            Self::Cpu => ExecutionProvider::Cpu,
             Self::Gpu => Self::platform_gpu_provider(),
         }
     }
@@ -184,8 +164,8 @@ impl ServerState {
             vision_init_lock: AsyncMutex::new(()),
             text: RwLock::new(None),
             text_init_lock: AsyncMutex::new(()),
-            vision_backend: AtomicU8::new(BackendChoice::Auto as u8),
-            audio_backend: AtomicU8::new(BackendChoice::Auto as u8),
+            vision_backend: AtomicU8::new(BackendChoice::Cpu as u8),
+            audio_backend: AtomicU8::new(BackendChoice::Cpu as u8),
             audio_model: AtomicU8::new(vocal_model_to_u8(VocalModel::default())),
             image_clients: AtomicUsize::new(0),
             media_clients: AtomicUsize::new(0),
