@@ -3,13 +3,14 @@
 use crate::auth::{load_or_generate_token, write_discovery_file};
 use crate::cli::{detect_lan_ip, format_bind_error};
 use crate::server::run_server;
-use crate::state::ServerState;
+use crate::state::{BackendChoice, ServerState};
 use crate::theme::{
     ACCENT_DANGER, ACCENT_PRIMARY, STATUS_ERR_BG, STATUS_ERR_FG, STATUS_IDLE_BG, STATUS_IDLE_FG,
     STATUS_OK_BG, STATUS_OK_FG, card_frame,
 };
 use crossbeam_channel::{Receiver, bounded};
 use eframe::egui::{self, CentralPanel, ScrollArea, Ui};
+use hfm_ml::VocalModel;
 use std::sync::Arc;
 use std::thread;
 use std::time::{Duration, Instant};
@@ -38,6 +39,7 @@ pub struct ServerApp {
     port: u16,
     lan_mode: bool,
     state: Arc<ServerState>,
+    available_models: Vec<VocalModel>,
     connection: Option<ServerConnection>,
     show_logs: bool,
     token_copied_until: Option<Instant>,
@@ -50,11 +52,13 @@ impl ServerApp {
     pub fn new(lan_mode: bool, port: u16) -> Self {
         let token = load_or_generate_token();
         let state = ServerState::new(token);
+        let available_models = ServerState::available_vocal_models();
         Self {
             ui_state: UiServerState::Stopped,
             port,
             lan_mode,
             state,
+            available_models,
             connection: None,
             show_logs: false,
             token_copied_until: None,
@@ -326,16 +330,28 @@ impl ServerApp {
             ui.add_space(6.0);
 
             let status = self.state.status();
-            let vision_backend = ServerState::vision_backend_label();
-            let audio_backend = ServerState::audio_backend_label();
+            let mut vision_backend = self.state.vision_backend();
+            let mut audio_backend = self.state.audio_backend();
+            let mut audio_model = self.state.audio_model();
 
             egui::Grid::new("models_grid")
                 .num_columns(3)
-                .min_col_width(140.0)
+                .min_col_width(145.0)
                 .spacing([14.0, 10.0])
                 .show(ui, |ui| {
+                    // Row 1: Vision
                     ui.label("Vision (PPHumanSeg)");
-                    ui.weak(&vision_backend);
+                    egui::ComboBox::from_id_salt("vision_backend")
+                        .selected_text(vision_backend.label())
+                        .show_ui(ui, |ui| {
+                            for choice in BackendChoice::ALL {
+                                ui.selectable_value(&mut vision_backend, choice, choice.label());
+                            }
+                        });
+                    if vision_backend != self.state.vision_backend() {
+                        self.state.set_vision_backend(vision_backend);
+                    }
+
                     if status.vision {
                         ui.horizontal(|ui| {
                             ui.colored_label(STATUS_OK_FG, "Loaded");
@@ -348,11 +364,45 @@ impl ServerApp {
                     }
                     ui.end_row();
 
-                    ui.label("Audio (Vocal Sep)");
-                    ui.weak(&audio_backend);
-                    ui.weak("Per-session (auto-unloads)");
+                    // Row 2: Audio (locked while a /ws/media session is active)
+                    ui.add_enabled_ui(!status.audio, |ui| {
+                        egui::ComboBox::from_id_salt("audio_model")
+                            .selected_text(audio_model.display_name())
+                            .show_ui(ui, |ui| {
+                                for &m in &self.available_models {
+                                    ui.selectable_value(&mut audio_model, m, m.display_name());
+                                }
+                            });
+                    });
+                    if audio_model != self.state.audio_model() {
+                        self.state.set_audio_model(audio_model);
+                    }
+
+                    ui.add_enabled_ui(!status.audio, |ui| {
+                        egui::ComboBox::from_id_salt("audio_backend")
+                            .selected_text(audio_backend.audio_label())
+                            .show_ui(ui, |ui| {
+                                for choice in BackendChoice::ALL {
+                                    ui.selectable_value(
+                                        &mut audio_backend,
+                                        choice,
+                                        choice.audio_label(),
+                                    );
+                                }
+                            });
+                    });
+                    if audio_backend != self.state.audio_backend() {
+                        self.state.set_audio_backend(audio_backend);
+                    }
+
+                    if status.audio {
+                        ui.colored_label(STATUS_OK_FG, "Active session");
+                    } else {
+                        ui.weak("Per-session (auto-unloads)");
+                    }
                     ui.end_row();
 
+                    // Row 3: Text
                     ui.label("Text (Detox)");
                     ui.weak("CPU");
                     if status.text {

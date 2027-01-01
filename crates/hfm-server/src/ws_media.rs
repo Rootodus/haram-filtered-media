@@ -19,7 +19,6 @@ use hfm_media::oxide_source::{MediaInput, OxideSource, ReadSeek};
 use hfm_media::pipeline::{HEIGHT, SeekDelta, VideoFrameProcessor, WIDTH};
 use hfm_media::session::{MediaSession, MediaSessionConfig};
 use hfm_media::ytdlp::{CodecPreference, resolve_url};
-use hfm_ml::{VocalModel, VocalSepConfig};
 use parking_lot::Mutex;
 use tokio::sync::{mpsc, oneshot};
 
@@ -168,20 +167,6 @@ impl Seek for BrowserFileReader {
     }
 }
 
-fn build_audio_config(model: VocalModel) -> VocalSepConfig {
-    let dev_fallback = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../hfm-media");
-    let model_path = hfm_ml::resolve_asset_path(
-        std::path::PathBuf::from("models").join(model.filename()),
-        Some(&dev_fallback),
-    );
-    let provider = hfm_ml::SessionConfig::audio_default().provider;
-    VocalSepConfig {
-        model_path: model_path.to_string_lossy().to_string(),
-        provider,
-        spec: model.spec(),
-    }
-}
-
 fn encode_video_payload(rgba: &[u8], is_loopback: bool) -> Result<(u8, Vec<u8>)> {
     if is_loopback {
         return Ok((MEDIA_VIDEO_FORMAT_RGBA, rgba.to_vec()));
@@ -272,12 +257,14 @@ async fn start_session(
         .await
         .map_err(|e| format!("Vision worker failed: {e}"))?;
 
+    let audio_config = state.build_audio_config();
+
     let session = tokio::task::spawn_blocking(move || {
         MediaSession::start(
             Box::new(source),
             MediaSessionConfig {
                 video_processor: Some(Arc::new(SharedVisionProcessor { worker })),
-                audio_config: Some(build_audio_config(VocalModel::default())),
+                audio_config: Some(audio_config),
                 video_filter_enabled: vision.unwrap_or(true),
                 audio_filter_enabled: audio.unwrap_or(true),
             },

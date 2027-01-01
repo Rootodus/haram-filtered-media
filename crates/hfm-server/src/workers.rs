@@ -5,9 +5,9 @@ use std::thread;
 
 use anyhow::{Result, anyhow};
 use crossbeam_channel::{Receiver, Sender, bounded, select_biased};
-use hfm_ml::TextFilter;
 use hfm_ml::text::BartDetoxFilter;
 use hfm_ml::vision::PeopleSegFilter;
+use hfm_ml::{SessionConfig, TextFilter};
 use tokio::sync::oneshot;
 
 /// High-priority video frame job (in-place RGBA blackout for `/ws/media`).
@@ -37,7 +37,7 @@ pub struct VisionWorker {
 impl VisionWorker {
     /// Spawn a dedicated OS thread that loads `PeopleSegFilter` and processes
     /// high-priority video frames ahead of normal-priority webpage images.
-    pub async fn spawn(model_path: PathBuf) -> Result<Self> {
+    pub async fn spawn(model_path: PathBuf, session_cfg: Option<SessionConfig>) -> Result<Self> {
         let (video_tx, video_rx): (Sender<VideoFrameJob>, Receiver<VideoFrameJob>) = bounded(8);
         let (image_tx, image_rx): (Sender<ImageClassJob>, Receiver<ImageClassJob>) = bounded(32);
         let (init_tx, init_rx) = oneshot::channel::<Result<()>>();
@@ -46,7 +46,7 @@ impl VisionWorker {
             .name("hfm-vision-worker".to_string())
             .spawn(move || {
                 let path_str = model_path.to_string_lossy();
-                let filter = match PeopleSegFilter::new(&path_str, None) {
+                let filter = match PeopleSegFilter::new(&path_str, session_cfg) {
                     Ok(f) => {
                         let _ = init_tx.send(Ok(()));
                         f
@@ -57,7 +57,9 @@ impl VisionWorker {
                     }
                 };
 
-                loop {
+
+
+              loop {
                     select_biased! {
                         recv(video_rx) -> msg => match msg {
                             Ok(mut job) => {
