@@ -10,7 +10,7 @@ members = [
 
 [workspace.dependencies]
 mimalloc = "3.7.3"
-anyhow = "1.0.105"
+anyhow = "1.0.106"
 bytemuck = { version = "1.25.2", features = ["derive"] }
 ndarray = "0.17.2"
 ort = { version = "2.0.0-rc.15", default-features = false, features = [
@@ -28,7 +28,7 @@ tempfile = "3.27.0"
 crossbeam = "0.8.5"
 crossbeam-channel = "0.5.17"
 parking_lot = "0.13.0"
-thiserror = "2.0.27"
+thiserror = "2.0.31"
 tokenizers = { version = "1.0.1", default-features = false, features = [
     "bpe",
     "convert",
@@ -64,7 +64,7 @@ oxideav-meta = { version = "0.0.8", default-features = false, features = [
     "vorbis",
     "ac3",
 ] }
-oxideav-pixfmt = "0.1.16"
+oxideav-pixfmt = "0.1.17"
 realfft = "3.5.1"
 tracing = "0.1.45"
 tracing-subscriber = { version = "0.3.24", features = ["env-filter"] }
