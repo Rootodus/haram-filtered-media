@@ -132,8 +132,10 @@ Goal: Extract text filtering into a dedicated crate and replace `bart-base-detox
 - [ ] **Workspace cleanup & full Clippy gate:** Remove unused dependencies left over from `crates/hfm-text-filter` -> `crates/hfm-server` and run `cargo clippy --workspace --all-targets -- -D warnings`.
 - [ ] **Debug ergonomics:** Enable `parking_lot` background deadlock detector in debug builds.
 - [ ] **Optional selective person blackout for webpage images (`/ws/image` + `content.ts`):** When `safe == false`, optionally return the `192×192` 1-bit segmentation mask (`4,608` bytes, avoiding full-res image round-trip bandwidth and `srcset` breakage) and composite a blackout mask overlay onto the native-resolution `<img>` in `content.ts`.
-- [ ] **Unified Generalist-Encoder + Classical-Head Architecture (Audio & Vision Consolidation):**
-  - **Audio (Solved via Isolated Vocals -> Edge ASR -> Phase 4A `hfm-text`):**
-    - Pipe clean vocals from `VocalSepFilter` (`4.46 s` hop) into a tiny INT8 edge ASR (`Moonshine-tiny` / `Whisper-tiny` with word timestamps) during hop idle slack (~150–250 ms), route words through the Phase 4A `TF-IDF` + Linear `skl2onnx` gate, and apply a `10 ms` cosine fade mute over flagged `[start_sample, end_sample]` spans.
-  - **Vision (Evaluate Replacing `PPHumanSeg` with `DINOv2-small` Patch Grid + `skl2onnx`):**
-    - Benchmark frozen `DINOv2-small` (`vits14` INT8, `Apache-2.0`) on OpenVINO/DirectML + a laptop-trained multi-class `skl2onnx` linear probe over its spatial patch grid (`16×16` coarse blackout tiles) to handle **both** humans and custom haram objects (statues/idols, alcohol) in a single model pass without stacking two vision backbones.
+- [ ] **Hybrid Semantic Filtering Exploration (Frozen Translators + Laptop-Trained `skl2onnx` Heads):**
+  - *Design rule:* Do not run pure classical ML on raw pixels or waveforms, and avoid stacking heavy deep models. Keep `PPHumanSeg` + `VocalSepFilter` as-is for Phase 4A; prototype these candidates in standalone scripts under `crates/hfm-ml/tools/` first (`Apache-2.0` / `MIT` compatible weights only).
+  - [ ] **Audio Semantic Censoring (`VocalSepFilter` -> Edge ASR -> Phase 4A `hfm-text`):**
+    - Benchmark quantized `Moonshine-tiny` vs. `Whisper-tiny` (+ CTC word-timestamp alignment, with custom forbidden-word boosting) on isolated vocals from `VocalSepFilter` (`4.46 s` hop, running in the `~3.7 s` iGPU/CPU idle slack).
+    - Route transcribed segments directly through the Phase 4A `TF-IDF` + Linear `skl2onnx` gate (reusing the webpage text model) and apply a `10 ms` cosine fade mute over flagged `[start_sample, end_sample]` spans.
+  - [ ] **Vision Medium-Grid Blackout Probe (`Stride 8` / Upsampled Spatial Grid + `skl2onnx`):**
+    - Benchmark frozen `DINOv3-ConvNeXt-Tiny` / `MobileNetV4` (`Stride 8`, `28×28` grid) vs. `DINOv2-small` (`16×16` patch grid + pure-Rust Joint Bilateral Upsampling to `64×64–96×96`) paired with a laptop-trained multi-class `skl2onnx` linear head (`< 2 s` CPU training) to black out custom haram objects (statues/idols, alcohol) alongside or in place of `PPHumanSeg` (throttled to ~1 FPS keyframes + tracking in `/ws/media`).
