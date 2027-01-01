@@ -56,8 +56,7 @@ Goal: Evolve `crates/hfm-text-filter` into `crates/hfm-server` and `extensions/h
     - Use `MutationObserver` + `IntersectionObserver` to process visible/newly added images, send URLs to `background.ts`, and unblur when `/ws/image` returns `safe: true`.
 - [x] **Extension permissions & Clippy pass (`extensions/hfm-extension` & `crates/hfm-ml` / `crates/hfm-server`):**
   - Verified Manifest V3 `permissions` (`activeTab`, `scripting`, `storage`) and `host_permissions` (`<all_urls>`) in `wxt.config.ts`, removed redundant dummy `audio_enabled` model toggle, and resolved all workspace Clippy warnings (`cargo clippy --workspace --all-targets`).
-- [ ] **Allow selecting ML execution backend and audio separation model in `hfm-server`:**
-  - Expose runtime selectors in the `eframe` UI (and CLI/config) to choose the active execution provider (`Auto` / `OpenVINO` / `DirectML` / `CoreML` / `CPU`) and audio separation model (`DTTNet` vs. `UVR-MDX-NET`, when available on disk), reloading the affected worker cleanly on change.
+- [ ] **Split `crates/hfm-gui` from `crates/hfm-server`:** See [`MIGRATION_GUI.md`](MIGRATION_GUI.md) for the step-by-step migration checklist.
 
 ---
 
