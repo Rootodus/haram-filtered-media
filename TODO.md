@@ -132,10 +132,8 @@ Goal: Extract text filtering into a dedicated crate and replace `bart-base-detox
 - [ ] **Workspace cleanup & full Clippy gate:** Remove unused dependencies left over from `crates/hfm-text-filter` -> `crates/hfm-server` and run `cargo clippy --workspace --all-targets -- -D warnings`.
 - [ ] **Debug ergonomics:** Enable `parking_lot` background deadlock detector in debug builds.
 - [ ] **Optional selective person blackout for webpage images (`/ws/image` + `content.ts`):** When `safe == false`, optionally return the `192×192` 1-bit segmentation mask (`4,608` bytes, avoiding full-res image round-trip bandwidth and `srcset` breakage) and composite a blackout mask overlay onto the native-resolution `<img>` in `content.ts`.
-- [ ] **Rough-Spatial Vision & Exact-Timestamp Audio Redaction (Research-Backed Cascade):**
-  - **Audio (Exact Word Muting via `VocalSepFilter` -> CTC ASR -> `hfm-text`):**
-    - Pipe isolated vocals from `VocalSepFilter` (`4.46 s` hops) into a small ONNX ASR + CTC word-timestamp aligner (e.g., `Whisper-tiny` / `Wav2Vec2-CTC` with custom forbidden-word dictionary/boosting per the BLEEP broadcast findings).
-    - Score transcribed spans with the Phase 4A `hfm-text` gate (`TF-IDF` + Linear `skl2onnx`) and apply a `10 ms` cosine fade mute over flagged `[start_sample, end_sample]` ranges.
-  - **Vision (Rough Spatial Blackout via Keyframe Detection + Cheap Tracking):**
-    - Evaluate `Apache-2.0` open-vocabulary box detectors (`Grounding DINO-tiny` / `OWLv2` ONNX) vs. frozen `DINOv2-small` patch-grid + laptop-trained `skl2onnx` linear probe (`16×16` coarse masks) for custom concepts (statues, alcohol).
-    - Run detection on keyframes (~1 FPS / scene-change spikes) and propagate blackout boxes across intermediate frames via lightweight tracking/interpolation to keep video at `~180+ FPS`.
+- [ ] **Unified Generalist-Encoder + Classical-Head Architecture (Audio & Vision Consolidation):**
+  - **Audio (Solved via Isolated Vocals -> Edge ASR -> Phase 4A `hfm-text`):**
+    - Pipe clean vocals from `VocalSepFilter` (`4.46 s` hop) into a tiny INT8 edge ASR (`Moonshine-tiny` / `Whisper-tiny` with word timestamps) during hop idle slack (~150–250 ms), route words through the Phase 4A `TF-IDF` + Linear `skl2onnx` gate, and apply a `10 ms` cosine fade mute over flagged `[start_sample, end_sample]` spans.
+  - **Vision (Evaluate Replacing `PPHumanSeg` with `DINOv2-small` Patch Grid + `skl2onnx`):**
+    - Benchmark frozen `DINOv2-small` (`vits14` INT8, `Apache-2.0`) on OpenVINO/DirectML + a laptop-trained multi-class `skl2onnx` linear probe over its spatial patch grid (`16×16` coarse blackout tiles) to handle **both** humans and custom haram objects (statues/idols, alcohol) in a single model pass without stacking two vision backbones.
