@@ -1,5 +1,13 @@
 //! Axum HTTP and WebSocket router for `hfm-server`.
 
+use crate::auth::RequireAuth;
+use crate::protocol::{
+    ModelConfigRequest, ModelKind, ModelToggleRequest, ModelsStatusResponse, ServerLogsResponse,
+    ServerStatusResponse,
+};
+use crate::state::{BackendChoice, ServerState, parse_vocal_model_key};
+use crate::workers::TextFilterJob;
+use crate::ws_image::ws_image_handler;
 use crate::ws_media::ws_media_handler;
 use axum::{
     Json, Router,
@@ -16,12 +24,6 @@ use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 use tokio::sync::oneshot;
 use tower_http::cors::{Any, CorsLayer};
-
-use crate::auth::RequireAuth;
-use crate::protocol::{ModelKind, ModelToggleRequest, ModelsStatusResponse};
-use crate::state::ServerState;
-use crate::workers::TextFilterJob;
-use crate::ws_image::ws_image_handler;
 
 #[derive(Serialize, Deserialize)]
 struct TextFilterRequest {
@@ -42,8 +44,13 @@ pub fn build_router(state: Arc<ServerState>) -> Router {
 
     Router::new()
         .route("/health", get(|| async { "OK" }))
+        .route("/server/status", get(server_status_handler))
+        .route("/server/logs", get(server_logs_handler))
+        .route("/server/logs/clear", post(server_logs_clear_handler))
+        .route("/server/shutdown", post(server_shutdown_handler))
         .route("/models/status", get(models_status_handler))
         .route("/models/toggle", post(models_toggle_handler))
+        .route("/models/config", post(models_config_handler))
         .route("/ws/image", get(ws_image_handler))
         .route("/ws/text", get(ws_text_handler))
         .route("/ws/media", get(ws_media_handler))
@@ -60,10 +67,14 @@ pub async fn run_server(
         .map_err(|e| format!("Invalid listener: {e}"))?;
     state.push_log(format!("Listening on http://{addr}"));
 
+    let notify = Arc::clone(&state.shutdown_notify);
     axum::serve(
         listener,
         build_router(state).into_make_service_with_connect_info::<std::net::SocketAddr>(),
     )
+    .with_graceful_shutdown(async move {
+        notify.notified().await;
+    })
     .await
     .map_err(|e| format!("Server error: {e}"))
 }
@@ -72,7 +83,7 @@ async fn models_status_handler(
     _auth: RequireAuth,
     State(state): State<Arc<ServerState>>,
 ) -> Json<ModelsStatusResponse> {
-    Json(state.status())
+    Json(state.models_status())
 }
 
 async fn models_toggle_handler(
@@ -103,7 +114,77 @@ async fn models_toggle_handler(
         }
     }
 
-    Ok(Json(state.status()))
+    Ok(Json(state.models_status()))
+}
+
+async fn server_status_handler(
+    _auth: RequireAuth,
+    State(state): State<Arc<ServerState>>,
+) -> Json<ServerStatusResponse> {
+    Json(state.server_status())
+}
+
+async fn server_logs_handler(
+    _auth: RequireAuth,
+    State(state): State<Arc<ServerState>>,
+) -> Json<ServerLogsResponse> {
+    let lines = state.logs.lock().iter().cloned().collect();
+    Json(ServerLogsResponse { lines })
+}
+
+async fn server_logs_clear_handler(
+    _auth: RequireAuth,
+    State(state): State<Arc<ServerState>>,
+) -> StatusCode {
+    state.logs.lock().clear();
+    StatusCode::NO_CONTENT
+}
+
+async fn server_shutdown_handler(
+    _auth: RequireAuth,
+    State(state): State<Arc<ServerState>>,
+) -> StatusCode {
+    state.push_log("Shutdown requested via control API");
+    state.shutdown_notify.notify_waiters();
+    StatusCode::ACCEPTED
+}
+
+async fn models_config_handler(
+    _auth: RequireAuth,
+    State(state): State<Arc<ServerState>>,
+    Json(req): Json<ModelConfigRequest>,
+) -> Result<Json<ServerStatusResponse>, (StatusCode, String)> {
+    if let Some(ref vb) = req.vision_backend {
+        let choice = BackendChoice::from_key(vb).ok_or_else(|| {
+            (
+                StatusCode::BAD_REQUEST,
+                format!("Invalid vision_backend '{vb}' (expected 'cpu' or 'gpu')"),
+            )
+        })?;
+        state.set_vision_backend(choice);
+    }
+
+    if let Some(ref ab) = req.audio_backend {
+        let choice = BackendChoice::from_key(ab).ok_or_else(|| {
+            (
+                StatusCode::BAD_REQUEST,
+                format!("Invalid audio_backend '{ab}' (expected 'cpu' or 'gpu')"),
+            )
+        })?;
+        state.set_audio_backend(choice);
+    }
+
+    if let Some(ref am) = req.audio_model {
+        let model = parse_vocal_model_key(am).ok_or_else(|| {
+            (
+                StatusCode::BAD_REQUEST,
+                format!("Invalid audio_model '{am}' (expected 'dttnet', 'mdx', or 'kim')"),
+            )
+        })?;
+        state.set_audio_model(model);
+    }
+
+    Ok(Json(state.server_status()))
 }
 
 async fn ws_text_handler(

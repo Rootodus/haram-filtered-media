@@ -8,7 +8,7 @@ use tokio_tungstenite::tungstenite::Message as WsMessage;
 const TEST_TOKEN: &str = "test-secret-token-123";
 
 async fn spawn_test_server() -> (u16, Arc<ServerState>) {
-    let state = ServerState::new(TEST_TOKEN.to_string());
+    let state = ServerState::new(TEST_TOKEN.to_string(), crate::cli::DEFAULT_PORT, false);
     *state.text.write() = Some(TextWorker::from_filter(UppercaseFilter::new()));
 
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();

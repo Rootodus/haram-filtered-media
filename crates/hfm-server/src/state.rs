@@ -1,18 +1,17 @@
 //! Shared server state holding active worker handles, auth token, and runtime logs.
 
+use crate::cli::detect_lan_ip;
+use crate::protocol::{ModelsStatusResponse, ServerStatusResponse};
+use crate::setup;
+use crate::workers::{TextWorker, VisionWorker};
+use anyhow::Result;
+use hfm_ml::{ExecutionProvider, SessionConfig, VocalModel, VocalSepConfig};
+use parking_lot::{Mutex, RwLock};
 use std::collections::VecDeque;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU8, AtomicUsize, Ordering};
-
-use anyhow::Result;
-use hfm_ml::{ExecutionProvider, SessionConfig, VocalModel, VocalSepConfig};
-use parking_lot::{Mutex, RwLock};
-use tokio::sync::Mutex as AsyncMutex;
-
-use crate::protocol::ModelsStatusResponse;
-use crate::setup;
-use crate::workers::{TextWorker, VisionWorker};
+use tokio::sync::{Mutex as AsyncMutex, Notify};
 
 const MAX_LOG_LINES: usize = 200;
 
@@ -123,6 +122,38 @@ impl BackendChoice {
             Self::Gpu => Self::platform_gpu_provider(),
         }
     }
+
+    pub fn as_key(self) -> &'static str {
+        match self {
+            Self::Cpu => "cpu",
+            Self::Gpu => "gpu",
+        }
+    }
+
+    pub fn from_key(val: &str) -> Option<Self> {
+        match val.to_ascii_lowercase().as_str() {
+            "cpu" => Some(Self::Cpu),
+            "gpu" => Some(Self::Gpu),
+            _ => None,
+        }
+    }
+}
+
+pub fn vocal_model_key(model: VocalModel) -> &'static str {
+    match model {
+        VocalModel::DttnetVocals => "dttnet",
+        VocalModel::UvrMdxVocFt => "mdx",
+        VocalModel::KimVocal2 => "kim",
+    }
+}
+
+pub fn parse_vocal_model_key(val: &str) -> Option<VocalModel> {
+    match val.to_ascii_lowercase().as_str() {
+        "dttnet" | "dttnet_vocals" => Some(VocalModel::DttnetVocals),
+        "mdx" | "uvr" | "uvr-mdx-net-voc-ft" | "uvr_mdx_voc_ft" => Some(VocalModel::UvrMdxVocFt),
+        "kim" | "kim_vocal_2" | "kim-vocal-2" => Some(VocalModel::KimVocal2),
+        _ => None,
+    }
 }
 
 fn vocal_model_to_u8(model: VocalModel) -> u8 {
@@ -143,6 +174,9 @@ fn vocal_model_from_u8(v: u8) -> VocalModel {
 
 pub struct ServerState {
     pub token: String,
+    pub port: u16,
+    pub lan_mode: bool,
+    pub shutdown_notify: Arc<Notify>,
     pub vision: RwLock<Option<VisionWorker>>,
     pub vision_init_lock: AsyncMutex<()>,
     pub text: RwLock<Option<TextWorker>>,
@@ -157,9 +191,12 @@ pub struct ServerState {
 }
 
 impl ServerState {
-    pub fn new(token: String) -> Arc<Self> {
+    pub fn new(token: String, port: u16, lan_mode: bool) -> Arc<Self> {
         Arc::new(Self {
             token,
+            port,
+            lan_mode,
+            shutdown_notify: Arc::new(Notify::new()),
             vision: RwLock::new(None),
             vision_init_lock: AsyncMutex::new(()),
             text: RwLock::new(None),
@@ -269,11 +306,41 @@ impl ServerState {
         logs.push_back(line.into());
     }
 
-    pub fn status(&self) -> ModelsStatusResponse {
+    pub fn models_status(&self) -> ModelsStatusResponse {
         ModelsStatusResponse {
             vision: self.vision.read().is_some(),
             audio: self.media_active.load(Ordering::Acquire),
             text: self.text.read().is_some(),
+        }
+    }
+
+    pub fn server_status(&self) -> ServerStatusResponse {
+        let (image_clients, media_clients) = self.active_client_counts();
+        let lan_ip = if self.lan_mode {
+            detect_lan_ip().map(|ip| ip.to_string())
+        } else {
+            None
+        };
+
+        let available_audio_models = Self::available_vocal_models()
+            .into_iter()
+            .map(|m| vocal_model_key(m).to_string())
+            .collect();
+
+        ServerStatusResponse {
+            pid: std::process::id(),
+            port: self.port,
+            lan_mode: self.lan_mode,
+            lan_ip,
+            vision_loaded: self.vision.read().is_some(),
+            audio_active: self.media_active.load(Ordering::Acquire),
+            text_loaded: self.text.read().is_some(),
+            vision_backend: self.vision_backend().as_key().to_string(),
+            audio_backend: self.audio_backend().as_key().to_string(),
+            audio_model: vocal_model_key(self.audio_model()).to_string(),
+            available_audio_models,
+            image_clients,
+            media_clients,
         }
     }
 
