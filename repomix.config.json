@@ -11,7 +11,7 @@
     "SEMANTICS.md",
     "crates/**",
     "xtask/**",
-    "**/hfm-extension/**"
+    "extensions/**"
   ],
   "ignore": {
     "useGitignore": true,
@@ -23,6 +23,12 @@
       "**/public/**",
       "**/package-lock.json",
       "**/.gitignore",
+
+      // comment these out if needed
+      "**/hfm-text-filter/**",
+      "**/xtask/**",
+
+      // comment these out if needed
       "**/tests/**",
       "**/benches/**",
       "**/examples/**"
