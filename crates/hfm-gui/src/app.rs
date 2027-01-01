@@ -1,21 +1,21 @@
 //! Standalone `eframe` remote control panel for `hfm-server`.
 
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
-use crossbeam_channel::{unbounded, Receiver, Sender};
+use crossbeam_channel::{Receiver, Sender, unbounded};
 use eframe::egui::{self, CentralPanel, ScrollArea, Ui};
 
 use crate::ipc::{ModelConfigRequest, ServerClient, ServerStatusResponse};
 use crate::poller::{
-    spawn_clear_logs_action, spawn_config_action, spawn_start_action, spawn_stop_action,
-    spawn_unload_action, PollEvent, PollerHandle,
+    PollEvent, PollerHandle, spawn_clear_logs_action, spawn_config_action, spawn_start_action,
+    spawn_stop_action, spawn_unload_action,
 };
-use crate::process::{read_discovery_info, read_running_instance, LaunchConfig, DEFAULT_PORT};
+use crate::process::{DEFAULT_PORT, LaunchConfig, read_discovery_info, read_running_instance};
 use crate::ui_cards::{
-    render_close_modal, render_header, render_logs_card, render_models_card, render_network_card,
-    CloseModalAction, HeaderBadge, LogsAction, ModelsAction, NetworkAction,
+    CloseModalAction, HeaderBadge, LogsAction, ModelsAction, NetworkAction, render_close_modal,
+    render_header, render_logs_card, render_models_card, render_network_card,
 };
 
 enum UiServerState {
@@ -301,6 +301,7 @@ impl ServerApp {
             status_snapshot.as_ref(),
             error_snapshot.as_deref(),
             self.cached_token.as_deref(),
+            &mut self.url_copied_until,
             &mut self.token_copied_until,
         ) {
             NetworkAction::None => {}
