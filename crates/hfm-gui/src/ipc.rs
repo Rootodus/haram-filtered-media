@@ -11,7 +11,7 @@ use serde::{Deserialize, Serialize};
 use crate::process::{is_pid_alive, read_discovery_info, terminate_pid};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct ServerStatusResponse {
+pub(crate) struct ServerStatusResponse {
     pub pid: u32,
     pub port: u16,
     pub lan_mode: bool,
@@ -29,12 +29,12 @@ pub struct ServerStatusResponse {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct ServerLogsResponse {
+pub(crate) struct ServerLogsResponse {
     pub lines: Vec<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct ModelConfigRequest {
+pub(crate) struct ModelConfigRequest {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub vision_backend: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -51,14 +51,14 @@ struct ModelToggleRequest {
 
 /// Blocking HTTP client talking to the local `hfm-server` control endpoints.
 #[derive(Clone)]
-pub struct ServerClient {
+pub(crate) struct ServerClient {
     http: Client,
     base_url: String,
     token: String,
 }
 
 impl ServerClient {
-    pub fn connect(port: u16) -> Self {
+    pub(crate) fn connect(port: u16) -> Self {
         let token = read_discovery_info()
             .filter(|d| d.port == port || !d.token.is_empty())
             .map(|d| d.token)
@@ -104,7 +104,7 @@ impl ServerClient {
         }
     }
 
-    pub fn fetch_status(&mut self) -> Result<ServerStatusResponse> {
+    pub(crate) fn fetch_status(&mut self) -> Result<ServerStatusResponse> {
         let resp = self
             .get("/server/status")
             .send()
@@ -116,7 +116,7 @@ impl ServerClient {
             .context("Invalid /server/status JSON")
     }
 
-    pub fn fetch_logs(&mut self) -> Result<Vec<String>> {
+    pub(crate) fn fetch_logs(&mut self) -> Result<Vec<String>> {
         let resp = self
             .get("/server/logs")
             .send()
@@ -127,7 +127,7 @@ impl ServerClient {
         Ok(resp.json::<ServerLogsResponse>()?.lines)
     }
 
-    pub fn clear_logs(&mut self) -> Result<()> {
+    pub(crate) fn clear_logs(&mut self) -> Result<()> {
         let resp = self
             .post("/server/logs/clear")
             .send()
@@ -138,7 +138,7 @@ impl ServerClient {
         Ok(())
     }
 
-    pub fn unload_model(&mut self, model: &'static str) -> Result<()> {
+    pub(crate) fn unload_model(&mut self, model: &'static str) -> Result<()> {
         let resp = self
             .post("/models/toggle")
             .json(&ModelToggleRequest {
@@ -153,7 +153,7 @@ impl ServerClient {
         Ok(())
     }
 
-    pub fn update_config(&mut self, req: &ModelConfigRequest) -> Result<ServerStatusResponse> {
+    pub(crate) fn update_config(&mut self, req: &ModelConfigRequest) -> Result<ServerStatusResponse> {
         let resp = self
             .post("/models/config")
             .json(req)
@@ -168,7 +168,7 @@ impl ServerClient {
             .context("Invalid /models/config JSON")
     }
 
-    pub fn shutdown(&mut self, fallback_pid: Option<u32>) -> Result<()> {
+    pub(crate) fn shutdown(&mut self, fallback_pid: Option<u32>) -> Result<()> {
         let _ = self.post("/server/shutdown").send();
 
         if let Some(pid) = fallback_pid {

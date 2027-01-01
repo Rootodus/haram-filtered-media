@@ -10,15 +10,15 @@ use crate::theme::{
     STATUS_OK_BG, STATUS_OK_FG, card_frame,
 };
 
-pub const BACKEND_CHOICES: [(&str, &str); 2] = [("gpu", gpu_label()), ("cpu", "CPU")];
+pub(crate) const BACKEND_CHOICES: [(&str, &str); 2] = [("gpu", gpu_label()), ("cpu", "CPU")];
 
-pub const AUDIO_MODEL_CHOICES: [(&str, &str); 3] = [
+pub(crate) const AUDIO_MODEL_CHOICES: [(&str, &str); 3] = [
     ("dttnet", "DTTNet Vocals (Default)"),
     ("mdx", "UVR-MDX-NET Voc FT"),
     ("kim", "Kim Vocal 2"),
 ];
 
-pub const fn gpu_label() -> &'static str {
+pub(crate) const fn gpu_label() -> &'static str {
     #[cfg(target_os = "windows")]
     {
         "DirectML"
@@ -37,7 +37,7 @@ pub const fn gpu_label() -> &'static str {
     }
 }
 
-pub fn backend_display_label(key: &str) -> &'static str {
+pub(crate) fn backend_display_label(key: &str) -> &'static str {
     BACKEND_CHOICES
         .iter()
         .find(|(k, _)| *k == key)
@@ -45,7 +45,7 @@ pub fn backend_display_label(key: &str) -> &'static str {
         .unwrap_or("CPU")
 }
 
-pub fn audio_model_display_label(key: &str) -> &'static str {
+pub(crate) fn audio_model_display_label(key: &str) -> &'static str {
     AUDIO_MODEL_CHOICES
         .iter()
         .find(|(k, _)| *k == key)
@@ -53,14 +53,14 @@ pub fn audio_model_display_label(key: &str) -> &'static str {
         .unwrap_or("DTTNet Vocals (Default)")
 }
 
-pub enum CloseModalAction {
+pub(crate) enum CloseModalAction {
     None,
     StopAndClose,
     RunInBackground,
     Cancel,
 }
 
-pub fn render_close_modal(
+pub(crate) fn render_close_modal(
     ctx: &egui::Context,
     active_clients: Option<(usize, usize)>,
 ) -> CloseModalAction {
@@ -109,14 +109,14 @@ pub fn render_close_modal(
     action
 }
 
-pub enum HeaderBadge {
+pub(crate) enum HeaderBadge {
     Stopped,
     Starting,
     Running,
     Error,
 }
 
-pub fn render_header(ui: &mut Ui, badge: HeaderBadge) {
+pub(crate) fn render_header(ui: &mut Ui, badge: HeaderBadge) {
     ui.horizontal(|ui| {
         ui.heading("HFM Unified Server");
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
@@ -138,7 +138,7 @@ pub fn render_header(ui: &mut Ui, badge: HeaderBadge) {
     });
 }
 
-pub enum NetworkAction {
+pub(crate) enum NetworkAction {
     None,
     Start,
     Stop,
@@ -146,7 +146,7 @@ pub enum NetworkAction {
 }
 
 #[allow(clippy::too_many_arguments)]
-pub fn render_network_card(
+pub(crate) fn render_network_card(
     ui: &mut Ui,
     port: &mut u16,
     lan_mode: &mut bool,
@@ -260,14 +260,13 @@ pub fn render_network_card(
     action
 }
 
-
-pub enum ModelsAction {
+pub(crate) enum ModelsAction {
     None,
     UpdateConfig(ModelConfigRequest),
     Unload(&'static str),
 }
 
-pub fn render_models_card(
+pub(crate) fn render_models_card(
     ui: &mut Ui,
     status: Option<&ServerStatusResponse>,
     vision_backend: &mut String,
@@ -408,13 +407,13 @@ pub fn render_models_card(
     action
 }
 
-pub enum LogsAction {
+pub(crate) enum LogsAction {
     None,
     Toggled(bool),
     Clear,
 }
 
-pub fn render_logs_card(ui: &mut Ui, show_logs: &mut bool, logs: &[String]) -> LogsAction {
+pub(crate) fn render_logs_card(ui: &mut Ui, show_logs: &mut bool, logs: &[String]) -> LogsAction {
     let mut action = LogsAction::None;
 
     card_frame().show(ui, |ui| {

@@ -25,7 +25,7 @@ enum UiServerState {
     Error(String),
 }
 
-pub struct ServerApp {
+pub(crate) struct ServerApp {
     ui_state: UiServerState,
     port: u16,
     lan_mode: bool,
@@ -54,7 +54,7 @@ impl Default for ServerApp {
 }
 
 impl ServerApp {
-    pub fn new() -> Self {
+    pub(crate) fn new() -> Self {
         let discovery = read_discovery_info();
         let initial_port = discovery.as_ref().map(|d| d.port).unwrap_or(DEFAULT_PORT);
         let cached_token = discovery.map(|d| d.token);

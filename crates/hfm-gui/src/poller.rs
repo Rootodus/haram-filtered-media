@@ -10,7 +10,7 @@ use crossbeam_channel::{Receiver, Sender, bounded};
 use crate::ipc::{ModelConfigRequest, ServerClient, ServerStatusResponse};
 use crate::process::{LaunchConfig, ProcessInfo, spawn_server_process};
 
-pub enum PollEvent {
+pub(crate) enum PollEvent {
     Status(ServerStatusResponse),
     Logs(Vec<String>),
     Disconnected,
@@ -19,14 +19,14 @@ pub enum PollEvent {
     SpawnFinished(Result<ProcessInfo, String>),
 }
 
-pub struct PollerHandle {
+pub(crate) struct PollerHandle {
     running: Arc<AtomicBool>,
     event_rx: Receiver<PollEvent>,
     thread: Option<thread::JoinHandle<()>>,
 }
 
 impl PollerHandle {
-    pub fn spawn(port: u16, show_logs: Arc<AtomicBool>) -> Self {
+    pub(crate) fn spawn(port: u16, show_logs: Arc<AtomicBool>) -> Self {
         let running = Arc::new(AtomicBool::new(true));
         let (event_tx, event_rx) = bounded(32);
 
@@ -77,13 +77,13 @@ impl PollerHandle {
         }
     }
 
-    pub fn drain_into(&self, out: &mut Vec<PollEvent>) {
+    pub(crate) fn drain_into(&self, out: &mut Vec<PollEvent>) {
         while let Ok(ev) = self.event_rx.try_recv() {
             out.push(ev);
         }
     }
 
-    pub fn stop(&mut self) {
+    pub(crate) fn stop(&mut self) {
         self.running.store(false, Ordering::Release);
         if let Some(handle) = self.thread.take() {
             let _ = handle.join();
@@ -97,14 +97,14 @@ impl Drop for PollerHandle {
     }
 }
 
-pub fn spawn_start_action(cfg: LaunchConfig, tx: Sender<PollEvent>) {
+pub(crate) fn spawn_start_action(cfg: LaunchConfig, tx: Sender<PollEvent>) {
     thread::spawn(move || {
         let res = spawn_server_process(&cfg).map_err(|e| e.to_string());
         let _ = tx.send(PollEvent::SpawnFinished(res));
     });
 }
 
-pub fn spawn_stop_action(port: u16, pid: Option<u32>, tx: Sender<PollEvent>) {
+pub(crate) fn spawn_stop_action(port: u16, pid: Option<u32>, tx: Sender<PollEvent>) {
     thread::spawn(move || {
         let mut client = ServerClient::connect(port);
         let res = client.shutdown(pid).map_err(|e| e.to_string());
@@ -112,7 +112,7 @@ pub fn spawn_stop_action(port: u16, pid: Option<u32>, tx: Sender<PollEvent>) {
     });
 }
 
-pub fn spawn_config_action(port: u16, req: ModelConfigRequest, tx: Sender<PollEvent>) {
+pub(crate) fn spawn_config_action(port: u16, req: ModelConfigRequest, tx: Sender<PollEvent>) {
     thread::spawn(move || {
         let mut client = ServerClient::connect(port);
         let res = client.update_config(&req).map_err(|e| e.to_string());
@@ -120,7 +120,7 @@ pub fn spawn_config_action(port: u16, req: ModelConfigRequest, tx: Sender<PollEv
     });
 }
 
-pub fn spawn_unload_action(port: u16, model: &'static str, tx: Sender<PollEvent>) {
+pub(crate) fn spawn_unload_action(port: u16, model: &'static str, tx: Sender<PollEvent>) {
     thread::spawn(move || {
         let mut client = ServerClient::connect(port);
         let res = client.unload_model(model).map_err(|e| e.to_string());
@@ -128,7 +128,7 @@ pub fn spawn_unload_action(port: u16, model: &'static str, tx: Sender<PollEvent>
     });
 }
 
-pub fn spawn_clear_logs_action(port: u16) {
+pub(crate) fn spawn_clear_logs_action(port: u16) {
     thread::spawn(move || {
         let mut client = ServerClient::connect(port);
         let _ = client.clear_logs();

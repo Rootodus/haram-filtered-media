@@ -9,23 +9,23 @@ use anyhow::{Context, Result, bail};
 use reqwest::blocking::Client;
 use serde::{Deserialize, Serialize};
 
-pub const DEFAULT_PORT: u16 = 8377;
+pub(crate) const DEFAULT_PORT: u16 = 8377;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct DiscoveryInfo {
+pub(crate) struct DiscoveryInfo {
     pub port: u16,
     pub token: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct ProcessInfo {
+pub(crate) struct ProcessInfo {
     pub pid: u32,
     pub port: u16,
     pub lan_mode: bool,
 }
 
 #[derive(Debug, Clone)]
-pub struct LaunchConfig {
+pub(crate) struct LaunchConfig {
     pub port: u16,
     pub lan_mode: bool,
     pub vision_backend: String,
@@ -36,7 +36,7 @@ pub struct LaunchConfig {
 /// Resolve the self-contained distribution root directory:
 /// - In packaged layout (`dist/hfm-server/hfm-server`), returns `dist/hfm-server/`.
 /// - In Cargo dev builds (`target/debug/...`), falls back to workspace root or cwd.
-pub fn app_root_dir() -> PathBuf {
+pub(crate) fn app_root_dir() -> PathBuf {
     if let Ok(exe_path) = std::env::current_exe()
         && let Some(exe_dir) = exe_path.parent()
     {
@@ -57,26 +57,26 @@ pub fn app_root_dir() -> PathBuf {
     std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."))
 }
 
-pub fn data_dir() -> PathBuf {
+pub(crate) fn data_dir() -> PathBuf {
     app_root_dir().join("data")
 }
 
-pub fn discovery_file_path() -> PathBuf {
+pub(crate) fn discovery_file_path() -> PathBuf {
     data_dir().join("server.json")
 }
 
-pub fn pid_file_path() -> PathBuf {
+pub(crate) fn pid_file_path() -> PathBuf {
     data_dir().join("server.pid")
 }
 
-pub fn read_discovery_info() -> Option<DiscoveryInfo> {
+pub(crate) fn read_discovery_info() -> Option<DiscoveryInfo> {
     let raw = std::fs::read_to_string(discovery_file_path()).ok()?;
     serde_json::from_str(&raw).ok()
 }
 
 /// Return the currently running `hfm-server` instance if `data/server.pid` exists
 /// and its PID is still alive. Stale PID files are cleaned up automatically.
-pub fn read_running_instance() -> Option<ProcessInfo> {
+pub(crate) fn read_running_instance() -> Option<ProcessInfo> {
     let path = pid_file_path();
     let raw = std::fs::read_to_string(&path).ok()?;
     let info: ProcessInfo = serde_json::from_str(&raw).ok()?;
@@ -90,7 +90,7 @@ pub fn read_running_instance() -> Option<ProcessInfo> {
     }
 }
 
-pub fn is_pid_alive(pid: u32) -> bool {
+pub(crate) fn is_pid_alive(pid: u32) -> bool {
     if pid == 0 {
         return false;
     }
@@ -120,7 +120,7 @@ pub fn is_pid_alive(pid: u32) -> bool {
     }
 }
 
-pub fn terminate_pid(pid: u32) -> Result<()> {
+pub(crate) fn terminate_pid(pid: u32) -> Result<()> {
     #[cfg(unix)]
     {
         let _ = Command::new("kill")
@@ -160,7 +160,7 @@ pub fn terminate_pid(pid: u32) -> Result<()> {
     Ok(())
 }
 
-pub fn core_binary_path() -> PathBuf {
+pub(crate) fn core_binary_path() -> PathBuf {
     let root = app_root_dir();
     let ext = if cfg!(windows) { ".exe" } else { "" };
 
@@ -184,7 +184,7 @@ pub fn core_binary_path() -> PathBuf {
 }
 
 /// Spawn `hfm-server` as a detached background process and wait briefly for `/health`.
-pub fn spawn_server_process(cfg: &LaunchConfig) -> Result<ProcessInfo> {
+pub(crate) fn spawn_server_process(cfg: &LaunchConfig) -> Result<ProcessInfo> {
     if let Some(existing) = read_running_instance() {
         return Ok(existing);
     }
