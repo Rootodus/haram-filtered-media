@@ -56,7 +56,7 @@ Goal: Evolve `crates/hfm-text-filter` into `crates/hfm-server` and `extensions/h
     - Use `MutationObserver` + `IntersectionObserver` to process visible/newly added images, send URLs to `background.ts`, and unblur when `/ws/image` returns `safe: true`.
 - [x] **Extension permissions & Clippy pass (`extensions/hfm-extension` & `crates/hfm-ml` / `crates/hfm-server`):**
   - Verified Manifest V3 `permissions` (`activeTab`, `scripting`, `storage`) and `host_permissions` (`<all_urls>`) in `wxt.config.ts`, removed redundant dummy `audio_enabled` model toggle, and resolved all workspace Clippy warnings (`cargo clippy --workspace --all-targets`).
-- [ ] **Split `crates/hfm-gui` from `crates/hfm-server`:** See [`MIGRATION_GUI.md`](MIGRATION_GUI.md) for the step-by-step migration checklist.
+- [x] **Split `crates/hfm-gui` from `crates/hfm-server`:** Separated `hfm-server` into a pure headless daemon (`--port`, `--lan`, `--vision-backend`, `--audio-backend`, `--audio-model`, plus `/server/*` and `/models/config` control endpoints) and `crates/hfm-gui` into a standalone `eframe` remote control panel capable of spawning, attaching to, running in background (closing the GUI with zero taskbar entry), and shutting down `hfm-server`.
 
 ---
 

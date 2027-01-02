@@ -6,7 +6,7 @@ use std::fs;
 use std::path::Path;
 use std::process::Command;
 
-use super::config::{CrateConfig, server_features, workspace_root};
+use super::config::{CrateConfig, gui_features, server_features, workspace_root};
 use super::download::ensure_dir;
 
 pub(super) fn bundle_binary(config: &CrateConfig, profile: &str) -> Result<()> {
@@ -15,28 +15,50 @@ pub(super) fn bundle_binary(config: &CrateConfig, profile: &str) -> Result<()> {
     let lib_dir = config.lib_dir();
     ensure_dir(&lib_dir)?;
 
-    let features = server_features();
-
-    // --- 1. Build the launcher ---
-    println!("Building launcher and core binary (profile: {profile})...");
-    let mut cmd = Command::new("cargo");
-    cmd.args([
+    // --- 1a. Build the headless server core binary ---
+    println!(
+        "Building headless server binary ({}) (profile: {profile})...",
+        config.package
+    );
+    let mut server_cmd = Command::new("cargo");
+    server_cmd.args([
         "build",
         "--package",
         config.package,
-        "--bin",
-        config.launcher_bin,
         "--bin",
         config.core_bin,
         "--profile",
         profile,
     ]);
-    for feature in features {
-        cmd.args(["--features", feature]);
+    for feature in server_features() {
+        server_cmd.args(["--features", feature]);
     }
-    let status = cmd.status()?;
+    let status = server_cmd.status()?;
     if !status.success() {
-        bail!("Failed to build binaries");
+        bail!("Failed to build {}", config.package);
+    }
+
+    // --- 1b. Build the standalone GUI control panel ---
+    println!(
+        "Building GUI control panel ({}) (profile: {profile})...",
+        config.gui_package
+    );
+    let mut gui_cmd = Command::new("cargo");
+    gui_cmd.args([
+        "build",
+        "--package",
+        config.gui_package,
+        "--bin",
+        config.gui_bin,
+        "--profile",
+        profile,
+    ]);
+    for feature in gui_features() {
+        gui_cmd.args(["--features", feature]);
+    }
+    let status = gui_cmd.status()?;
+    if !status.success() {
+        bail!("Failed to build {}", config.gui_package);
     }
 
     // --- 2. Copy the core binary to lib/ with the renamed name ---
@@ -50,14 +72,14 @@ pub(super) fn bundle_binary(config: &CrateConfig, profile: &str) -> Result<()> {
     fs::copy(&src_core, &dest_core)?;
     println!("Copied core binary to {}", dest_core.display());
 
-    // --- 3. Copy the launcher to dist_dir/ as the main executable ---
-    let src_launcher = target_dir.join(format!("{}{}", config.launcher_bin, ext));
-    let dest_launcher = dist_dir.join(format!("{}{}", config.package, ext));
-    if !src_launcher.exists() {
-        bail!("Launcher binary not found at {}", src_launcher.display());
+    // --- 3. Copy the GUI binary to dist_dir/ as the main executable ---
+    let src_gui = target_dir.join(format!("{}{}", config.gui_bin, ext));
+    let dest_gui = dist_dir.join(format!("{}{}", config.package, ext));
+    if !src_gui.exists() {
+        bail!("GUI binary not found at {}", src_gui.display());
     }
-    fs::copy(&src_launcher, &dest_launcher)?;
-    println!("Copied launcher to {}", dest_launcher.display());
+    fs::copy(&src_gui, &dest_gui)?;
+    println!("Copied GUI control panel to {}", dest_gui.display());
 
     // --- 4. Copy ONNX Runtime provider shared libraries next to core binary in lib/ ---
     for entry in fs::read_dir(&target_dir)? {

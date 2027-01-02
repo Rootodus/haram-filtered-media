@@ -5,6 +5,10 @@ use std::env;
 use std::path::PathBuf;
 
 pub(crate) fn server_features() -> &'static [&'static str] {
+    &[]
+}
+
+pub(crate) fn gui_features() -> &'static [&'static str] {
     #[cfg(target_os = "windows")]
     {
         &["gui-subsystem"]
@@ -18,14 +22,16 @@ pub(crate) fn server_features() -> &'static [&'static str] {
 /// Configuration for packaging a specific workspace crate.
 #[derive(Debug, Clone)]
 pub(crate) struct CrateConfig {
-    /// The cargo package name (e.g., "hfm-server").
+    /// The cargo package name for the headless daemon (e.g., "hfm-server").
     pub package: &'static str,
     /// The name of the core engine binary (without extension).
     pub core_bin: &'static str,
     /// The name to rename the core binary to after copying to `lib/` (without extension).
     pub core_renamed: &'static str,
-    /// The name of the launcher binary (without extension).
-    pub launcher_bin: &'static str,
+    /// The cargo package name for the GUI control panel (e.g., "hfm-gui").
+    pub gui_package: &'static str,
+    /// The name of the GUI binary (without extension).
+    pub gui_bin: &'static str,
     /// The subdirectory under `dist/` (e.g., "hfm-server").
     pub dist_subdir: &'static str,
     /// Prefix for the final archive (e.g., "hfm-server").
@@ -68,7 +74,8 @@ pub(crate) fn get_config(name: &str) -> Result<&'static CrateConfig> {
             package: "hfm-server",
             core_bin: "hfm-server",
             core_renamed: "hfm-server-core",
-            launcher_bin: "launcher",
+            gui_package: "hfm-gui",
+            gui_bin: "hfm-gui",
             dist_subdir: "hfm-server",
             archive_prefix: "hfm-server",
             needs_openvino: cfg!(target_os = "linux"),

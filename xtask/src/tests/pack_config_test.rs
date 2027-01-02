@@ -5,6 +5,8 @@ fn test_get_config_and_paths() {
     let cfg = get_config("hfm-server").expect("hfm-server config should exist");
     assert_eq!(cfg.package, "hfm-server");
     assert_eq!(cfg.core_renamed, "hfm-server-core");
+    assert_eq!(cfg.gui_package, "hfm-gui");
+    assert_eq!(cfg.gui_bin, "hfm-gui");
     assert_eq!(cfg.needs_openvino, cfg!(target_os = "linux"));
     assert!(cfg.needs_models);
     assert!(cfg.needs_ytdlp);
